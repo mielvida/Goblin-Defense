@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>고블린 디펜스</title>
+<meta name="claude:search" content="고블린 디펜스: 산꼭대기 성을 지키는 3D 타워 디펜스 웹게임 파일럿. 구불구불한 산길을 올라오는 고블린을 직접 조준한 화살로 막고, 궁수탑과 쇠뇌탑, 방벽, 성문을 짓고 업그레이드한다. 노을 진 가을 산의 로우폴리 화면. Goblin tower defense game, archery, three.js.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body class="intro">
+<canvas id="scene" aria-label="산길을 올라오는 고블린과 산꼭대기의 성"></canvas>
+<div id="badges"></div>
+<div id="floats" aria-hidden="true"></div>
+
+<header id="top">
+  <div class="stat"><span class="coin" aria-hidden="true"></span><b id="gold">0</b></div>
+  <div class="stat gate"><span id="gateName">나무 성문</span><div class="bar"><i id="gateBar"></i></div><b id="gateHp">300</b></div>
+  <div class="stat"><span>공세</span><b id="wave">0/10</b></div>
+  <nav>
+    <button id="btnSpeed" title="배속">1×</button>
+    <button id="btnPause" title="일시정지 (P)" aria-label="일시정지"></button>
+    <button id="btnView" title="시점 전환 (C)" aria-label="시점 전환"></button>
+    <button id="btnSound" title="소리 (M)" aria-label="소리"></button>
+  </nav>
+</header>
+<div id="boss" hidden><span></span><div class="bar"><i></i></div></div>
+<p id="toast" role="status"></p>
+
+<div id="panel" role="dialog" hidden></div>
+
+<footer id="dock">
+  <div id="next"></div>
+  <div id="upgrades"></div>
+  <button id="btnRain"><i class="fill"></i><strong>화살비</strong><small id="rainText">준비됨</small></button>
+  <button id="btnWave"><strong>공세 시작</strong><small>스페이스</small></button>
+</footer>
+
+<section id="intro" class="screen">
+  <h1>고블린<br>디펜스</h1>
+  <p>산길을 따라 고블린이 올라옵니다. 성문이 무너지기 전에 열 번의 공세를 막아내세요.</p>
+  <button id="btnPlay" class="big" disabled>불러오는 중</button>
+  <ul>
+    <li><b>누르고 있기</b> 그 자리로 화살을 쏩니다</li>
+    <li><b>+ 표시</b> 탑과 방벽을 짓습니다</li>
+    <li><b>화살비</b> 버튼을 누른 뒤 떨어뜨릴 곳을 누릅니다</li>
+  </ul>
+</section>
+<section id="result" class="screen" hidden>
+  <h2></h2><p></p>
+  <div class="row"><button id="btnAgain" class="big">다시 하기</button><button id="btnEndless" class="big alt">무한 모드로 계속</button></div>
+</section>
+<noscript>이 게임은 JavaScript가 필요합니다.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

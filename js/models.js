@@ -1,0 +1,179 @@
+// 도형을 합쳐 만든 로우폴리 모델들. 외부 에셋은 쓰지 않는다.
+import * as THREE from 'three';
+
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3();
+export const solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+export const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+
+export const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+export const cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n);
+export const cone = (r, h, n = 8) => new THREE.ConeGeometry(r, h, n);
+export const ball = (r, d = 1) => new THREE.IcosahedronGeometry(r, d);
+
+// parts: [geometry, color, [x,y,z], [rx,ry,rz], [sx,sy,sz]]
+export function merge(parts) {
+  const pos = [], nor = [], col = [], c = new THREE.Color();
+  for (const [geo, color, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1]] of parts) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    g.applyMatrix4(M.compose(V.set(...p), Q.setFromEuler(E.set(...r)), S.set(...s)));
+    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+    c.set(color);
+    for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return out;
+}
+export function mesh(parts, material = solid) {
+  const m = new THREE.Mesh(merge(parts), material);
+  m.castShadow = m.receiveShadow = material === solid;
+  return m;
+}
+
+// ── 고블린 (+z를 바라본다) ──
+const LOOK = {
+  grunt:  { skin: '#5fae35', dark: '#3f7d22', cloth: '#6b3f24' },
+  runner: { skin: '#93c63a', dark: '#648f22', cloth: '#c23a2b' },
+  shield: { skin: '#4d9a3a', dark: '#336b28', cloth: '#4a4e5c' },
+  bomber: { skin: '#6fb83c', dark: '#467f25', cloth: '#5d3377' },
+  ogre:   { skin: '#6f8f5a', dark: '#4b6540', cloth: '#51352a' },
+  king:   { skin: '#4f9a2c', dark: '#33691a', cloth: '#8e1f34' },
+};
+const goblinGeo = {};
+function goblinParts(type) {
+  if (goblinGeo[type]) return goblinGeo[type];
+  const L = LOOK[type], big = type === 'ogre' || type === 'king', hw = big ? 0.8 : 1;
+  const body = [
+    [cyl(0.36, 0.52, 0.85, 7), L.cloth, [0, 0.95, 0]],
+    [cyl(0.54, 0.54, 0.13, 7), '#2b1a14', [0, 0.78, 0]],
+    [ball(0.58), L.skin, [0, 1.72, 0.06], [0, 0, 0], [1.12 * hw, 0.88 * hw, hw]],
+    [cone(0.2, 0.95, 4), L.skin, [0.92 * hw, 1.84, 0], [0, 0, -1.3], [1, 1, 0.45]],
+    [cone(0.2, 0.95, 4), L.skin, [-0.92 * hw, 1.84, 0], [0, 0, 1.3], [1, 1, 0.45]],
+    [cone(0.13, 0.42, 5), L.dark, [0, 1.65, 0.72 * hw], [1.75, 0, 0]],
+    [ball(0.13, 0), '#ffe04a', [0.24 * hw, 1.84, 0.5 * hw]],
+    [ball(0.13, 0), '#ffe04a', [-0.24 * hw, 1.84, 0.5 * hw]],
+    [box(0.42, 0.07, 0.1), '#2a120f', [0, 1.43, 0.5 * hw]],
+    [cone(0.06, 0.2, 4), '#fff3d6', [0.14, 1.5, 0.55 * hw]],
+    [cone(0.06, 0.2, 4), '#fff3d6', [-0.14, 1.5, 0.55 * hw]],
+  ];
+  const arm = [[cyl(0.11, 0.13, 0.62, 5), L.skin, [0, -0.26, 0]]];
+  const club = (k, c = '#7a4a2a') => arm.push([cyl(0.19 * k, 0.08, 1.15 * k, 6), c, [0, -0.52, 0.48 * k], [Math.PI / 2, 0, 0]]);
+  const blade = (l) => arm.push([box(0.07, 0.2, l), '#dfe4ea', [0, -0.55, 0.2 + l / 2]], [box(0.1, 0.32, 0.1), '#2b1a14', [0, -0.55, 0.18]]);
+  if (type === 'grunt') club(1);
+  if (type === 'runner') { blade(0.6); body.push([cone(0.62, 0.75, 7), L.cloth, [0, 2.12, -0.14], [-0.35, 0, 0]]); }
+  if (type === 'shield') {
+    blade(0.95);
+    body.push([ball(0.6), '#8b93a3', [0, 1.93, 0], [0, 0, 0], [1.05, 0.62, 1.03]], [cone(0.13, 0.4, 5), '#d9b13c', [0, 2.45, 0]],
+      [cyl(0.78, 0.78, 0.13, 8), '#93592f', [-0.3, 1.02, 0.74], [Math.PI / 2, 0, 0]], [cyl(0.24, 0.3, 0.2, 6), '#c4ccd8', [-0.3, 1.02, 0.84], [Math.PI / 2, 0, 0]]);
+  }
+  if (type === 'bomber') body.push(
+    [ball(0.74), '#26222e', [0, 2.8, 0]], [cyl(0.17, 0.17, 0.2, 6), '#6b6478', [0, 3.52, 0]], [ball(0.16, 0), '#ff7a1a', [0, 3.76, 0]],
+    [cyl(0.1, 0.1, 1.15, 5), L.skin, [0.56, 1.85, 0], [0, 0, -0.18]], [cyl(0.1, 0.1, 1.15, 5), L.skin, [-0.56, 1.85, 0], [0, 0, 0.18]]);
+  if (big) {
+    club(1.25, type === 'king' ? '#3b3440' : '#6b4327');
+    body.push([ball(0.56), L.skin, [0, 1.05, 0.12], [0, 0, 0], [1.15, 0.9, 1]], [ball(0.28, 0), '#8d6b4a', [0.55, 1.35, 0]], [ball(0.28, 0), '#8d6b4a', [-0.55, 1.35, 0]]);
+  }
+  if (type === 'king') {
+    body.push([box(1.05, 1.35, 0.1), L.cloth, [0, 0.95, -0.52], [0.18, 0, 0]], [cyl(0.45, 0.4, 0.22, 8), '#ffc93c', [0, 2.2, 0]]);
+    for (let i = 0; i < 6; i++) body.push([cone(0.1, 0.34, 4), '#ffc93c', [Math.sin(i * 1.047) * 0.4, 2.44, Math.cos(i * 1.047) * 0.4]]);
+  }
+  const leg = [[cyl(0.13, 0.12, 0.5, 5), L.dark, [0, -0.22, 0]], [box(0.24, 0.14, 0.42), '#3a251b', [0, -0.45, 0.09]]];
+  return (goblinGeo[type] = { body: merge(body), arm: merge(arm), leg: merge(leg) });
+}
+export function makeGoblin(type) {
+  const g = goblinParts(type), root = new THREE.Group(), pose = new THREE.Group();
+  const add = (geo, x, y) => { const m = new THREE.Mesh(geo, solid); m.position.set(x, y, 0); m.castShadow = true; pose.add(m); return m; };
+  root.add(pose);
+  root.userData = { pose, body: add(g.body, 0, 0), legL: add(g.leg, 0.22, 0.52), legR: add(g.leg, -0.22, 0.52), arm: add(g.arm, 0.55, 1.22) };
+  return root;
+}
+
+// ── 성 ──
+const STONE = '#cfc3b4', STONE2 = '#b3a698', ROOF = '#2f5d73', WOOD = '#6e4529', DARK = '#3b2b2b';
+function crenel(parts, w, y, z, x0 = 0, axis = 'x', color = STONE) {
+  for (let i = -w / 2 + 0.6; i <= w / 2 - 0.5; i += 1.5) parts.push([box(0.85, 0.9, 0.85), color, axis === 'x' ? [x0 + i, y, z] : [x0, y, z + i]]);
+}
+export function makeCastle() {
+  const p = [], zf = -23;
+  for (const sx of [-1, 1]) {
+    p.push([box(10.5, 7, 2.2), STONE, [sx * 8.2, 2.6, zf]], [box(10.5, 0.5, 2.8), STONE2, [sx * 8.2, 6.1, zf]]);
+    crenel(p, 10.5, 6.8, zf + 0.95, sx * 8.2);
+    for (let i = 0; i < 10; i++) p.push([box(1.1, 0.5, 0.2), STONE2, [sx * (4 + (i * 2.7) % 8), 0.8 + (i * 1.9) % 4.4, zf + 1.08]]);
+    // 모서리 탑
+    p.push([cyl(2.5, 2.9, 11, 10), STONE, [sx * 14, 3.6, zf]], [cyl(3.1, 2.6, 1.1, 10), STONE2, [sx * 14, 9.4, zf]], [cone(3.5, 5, 10), ROOF, [sx * 14, 12.4, zf]],
+      [box(0.55, 1.5, 0.3), DARK, [sx * 14, 6.2, zf + 2.6]], [box(2, 6, 15), STONE2, [sx * 14.4, 2, zf - 8]]);
+    // 문루 기둥
+    p.push([box(2.4, 9.4, 4), STONE, [sx * 3.4, 3.7, zf]]);
+  }
+  p.push([box(9.2, 2.6, 4), STONE, [0, 7.2, zf]], [box(9.8, 0.5, 4.6), STONE2, [0, 8.5, zf]]);
+  crenel(p, 9.8, 9.1, zf + 1.9);
+  // 본성
+  const k = zf - 11;
+  p.push([box(11, 15, 8), STONE, [0, 6.5, k]], [box(12, 0.8, 9), STONE2, [0, 14.2, k]], [cone(7.8, 7, 4), ROOF, [0, 18, k], [0, Math.PI / 4, 0], [1, 1, 0.8]],
+    [cyl(1.9, 1.9, 21, 8), STONE, [7, 9, k + 2]], [cone(2.6, 5, 8), ROOF, [7, 22, k + 2]], [cyl(1.5, 1.5, 17, 8), STONE, [-7, 7, k + 2]], [cone(2.1, 4, 8), ROOF, [-7, 17.4, k + 2]]);
+  const castle = mesh(p);
+  const lit = [];
+  for (const x of [-3, 0, 3]) lit.push([box(0.9, 1.9, 0.2), '#ffcf6b', [x, 11.4, k + 4.05]]);
+  lit.push([box(0.6, 1.2, 0.2), '#ffcf6b', [7, 15.5, k + 3.95]], [box(0.5, 1, 0.2), '#ffcf6b', [-7, 12.5, k + 3.55]]);
+  castle.add(mesh(lit, glow));
+  for (const x of [-3.4, 3.4]) castle.add(mesh([[box(1.5, 3.6, 0.12), '#b3202c', [x, 4.6, zf + 2.08]], [cone(1.06, 0.8, 4), '#b3202c', [x, 2.5, zf + 2.08], [Math.PI, Math.PI / 4, 0], [1, 1, 0.08]], [ball(0.42, 0), '#ffc93c', [x, 5, zf + 2.16], [0, 0, 0], [1, 1, 0.3]]]));
+  return castle;
+}
+export function makeFlag(color = '#d2293a') {
+  const g = new THREE.PlaneGeometry(2.6, 1.3, 8, 1); g.translate(1.3, 0, 0);
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
+  m.userData.base = g.attributes.position.array.slice();
+  return m;
+}
+export function makeGate(level) {
+  const p = [], c = ['#7b4d2c', '#6a4228', '#59616f'][level], band = ['#4a3020', '#8790a0', '#c9a23c'][level];
+  for (let i = 0; i < 5; i++) p.push([box(0.84, 5.6, 0.5), i % 2 ? c : new THREE.Color(c).multiplyScalar(0.86), [-1.76 + i * 0.88, 2.8, 0]]);
+  for (const y of [1, 2.9, 4.8]) p.push([box(4.4, 0.36, 0.7), band, [0, y, 0]]);
+  if (level) for (const y of [1, 2.9, 4.8]) for (const x of [-1.7, -0.6, 0.6, 1.7]) p.push([cone(0.2, 0.5, 5), band, [x, y, 0.5], [Math.PI / 2, 0, 0]]);
+  return mesh(p);
+}
+export function makeWall(level) {
+  const p = [];
+  if (level === 0) {
+    for (let i = 0; i < 8; i++) { const x = -2.7 + i * 0.77, h = 2.4 + (i % 3) * 0.25; p.push([cyl(0.36, 0.38, h, 6), i % 2 ? '#8a5a34' : '#7a4d2b', [x, h / 2, 0]], [cone(0.36, 0.7, 6), '#c79763', [x, h + 0.35, 0]]); }
+    p.push([box(6, 0.28, 0.25), '#5b3820', [0, 1.6, 0.42]], [box(6, 0.28, 0.25), '#5b3820', [0, 0.8, 0.42]]);
+  } else {
+    const c = level === 1 ? '#a89d94' : '#5d6675', d = level === 1 ? '#8f857d' : '#495160';
+    p.push([box(6.2, 2.7, 1.3), c, [0, 1.35, 0]]);
+    for (let i = 0; i < 9; i++) p.push([box(1.2, 0.45, 1.42), d, [-2.4 + (i * 1.7) % 5, 0.4 + (i % 4) * 0.62, 0]]);
+    for (let i = 0; i < 4; i++) p.push([box(0.95, 0.8, 1.3), c, [-2.6 + i * 1.73, 3.1, 0]]);
+    if (level === 2) for (let i = 0; i < 6; i++) for (const s of [-1, 1]) p.push([cone(0.2, 1.1, 5), '#dfe4ea', [-2.5 + i, 1.7, s * 1.1], [s * Math.PI / 2, 0, 0]]);
+  }
+  return mesh(p);
+}
+export function makeArcher(cloth = '#b3202c') {
+  const root = new THREE.Group();
+  root.add(mesh([[cyl(0.26, 0.42, 1, 7), cloth, [0, 0.6, 0]], [ball(0.32), '#e8b48c', [0, 1.38, 0]], [cone(0.42, 0.65, 7), '#33402f', [0, 1.72, -0.06], [-0.2, 0, 0]],
+    [new THREE.TorusGeometry(0.72, 0.06, 4, 10, Math.PI), '#6e4529', [0.1, 0.95, 0.42], [0, -Math.PI / 2, -Math.PI / 2]], [cyl(0.1, 0.1, 0.7, 5), cloth, [0.2, 0.95, 0.28], [Math.PI / 2, 0, 0]]]));
+  return root;
+}
+export function makeTower(type, level) {
+  const p = [], h = 4 + level * 0.7, root = new THREE.Group();
+  const main = type === 'archer' ? [WOOD, '#8a5a34', '#b8aa9a'][level] : ['#8f857d', '#a89d94', '#5d6675'][level];
+  p.push([cyl(1.35, 1.75, h, type === 'archer' ? 6 : 8), main, [0, h / 2 - 0.3, 0]], [cyl(1.95, 1.45, 0.6, type === 'archer' ? 6 : 8), STONE2, [0, h, 0]]);
+  if (type === 'archer') {
+    for (const [x, z] of [[1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [-1.2, -1.2]]) p.push([cyl(0.1, 0.1, 2.5, 4), DARK, [x, h + 1.4, z]]);
+    p.push([cone(2.35, 1.7, 4), ['#a8432f', '#b3202c', ROOF][level], [0, h + 3.4, 0], [0, Math.PI / 4, 0]]);
+    if (level === 2) p.push([ball(0.3, 0), '#ffc93c', [0, h + 4.4, 0]]);
+  }
+  root.add(mesh(p));
+  let head;
+  if (type === 'archer') head = makeArcher(['#8a5a34', '#b3202c', '#2f5d73'][level]);
+  else {
+    const c = ['#7a4d2b', '#6e4529', '#c9a23c'][level];
+    head = new THREE.Group();
+    head.add(mesh([[box(0.4, 0.4, 2.9), c, [0, 1.1, 0]], [box(1.6, 0.24, 0.24), DARK, [0.72, 1.15, 1], [0, 0.45, 0]], [box(1.6, 0.24, 0.24), DARK, [-0.72, 1.15, 1], [0, -0.45, 0]],
+      [cyl(0.09, 0.09, 2.8, 5), '#e6dccb', [0, 1.4, 0.3], [Math.PI / 2, 0, 0]], [cone(0.22, 0.6, 5), '#dfe4ea', [0, 1.4, 1.9], [Math.PI / 2, 0, 0]], [cyl(0.3, 0.45, 1, 6), DARK, [0, 0.5, 0]]]));
+  }
+  head.position.y = h + 0.3;
+  root.add(head);
+  root.userData.head = head;
+  return root;
+}
