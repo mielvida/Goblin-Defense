@@ -1,16 +1,27 @@
-// 파일 없이 WebAudio로 합성하는 효과음
-let ctx, out, noiseBuf, muted = false;
+// 파일 없이 WebAudio로 합성하는 효과음과 배경음악
+import { Music } from './music.js';
+let ctx, out, noiseBuf, muted = false, music, musicOn = true, quiet = false;
+const MUSIC_VOLUME = 0.7;
 const last = {};
 export function unlock() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return; }
   try {
     ctx = new AudioContext();
-    out = ctx.createGain(); out.gain.value = muted ? 0 : 0.35; out.connect(ctx.destination);
+    // 소리가 몰려도 찢어지지 않게 마지막에 눌러 준다
+    const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -14; limit.ratio.value = 6; limit.connect(ctx.destination);
+    out = ctx.createGain(); out.gain.value = muted ? 0 : 0.35; out.connect(limit);
+    music = new Music(ctx, limit); music.out.gain.value = 0; blend(1.5);
+    setInterval(() => { if (ctx.state === 'running' && musicOn && !muted) music.schedule(ctx.currentTime + 0.5); }, 120);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   } catch { ctx = null; }
 }
-export function setMuted(m) { muted = m; if (out) out.gain.value = m ? 0 : 0.35; }
+export function setMuted(m, withMusic = true) { muted = m; musicOn = withMusic; if (out) { out.gain.value = m ? 0 : 0.35; blend(0.2); } }
+function blend(sec) { music?.out.gain.setTargetAtTime(muted || !musicOn ? 0 : quiet ? MUSIC_VOLUME * 0.35 : MUSIC_VOLUME, ctx.currentTime, sec / 3); }
+// 장면에 맞춰 음악의 세기를 바꾼다. 일시정지 중에는 작게.
+export function scene(level, paused) { if (!music) return; music.level = level; if (paused !== quiet) { quiet = paused; blend(0.6); } }
+// 다른 앱이나 탭으로 가면 소리도 멈춘다
+document.addEventListener('visibilitychange', () => { if (ctx) (document.hidden ? ctx.suspend() : ctx.resume()).catch(() => {}); });
 function env(vol, dur, at) { const g = ctx.createGain(); g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur); g.connect(out); return g; }
 function tone(type, a, b, dur, vol, delay = 0) { const t = ctx.currentTime + delay, o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + dur); o.connect(env(vol, dur, t)); o.start(t); o.stop(t + dur); }
 function hiss(freq, dur, vol, type = 'bandpass') { const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(); s.buffer = noiseBuf; f.type = type; f.frequency.value = freq; s.connect(f).connect(env(vol, dur, t)); s.start(t, Math.random() * 0.5, dur); }

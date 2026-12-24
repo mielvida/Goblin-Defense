@@ -153,7 +153,7 @@ export class View {
     const dir = new THREE.Vector3(...V.dir); if (this.aspect < 0.8) dir.y = 0.85; dir.normalize();
     const look = new THREE.Vector3(...V.look);
     const portrait = this.aspect < 0.8;
-    const top = portrait ? 0.7 : this.height < 500 ? 0.7 : 0.95, bottom = -1 + (2 * (this.width <= 600 ? 146 : 92)) / this.height; // 아래 선반이 차지하는 높이
+    const top = portrait ? 0.72 : this.height < 500 ? 0.74 : 0.99, bottom = -1 + (2 * (this.width <= 600 ? 146 : this.height < 500 ? 84 : 118)) / this.height; // 아래 선반이 차지하는 높이
     let lo = 30, hi = 420;
     for (let i = 0; i < 26; i++) {
       const d = (lo + hi) / 2;
@@ -164,7 +164,7 @@ export class View {
         cam.position.copy(at).addScaledVector(dir, d); cam.lookAt(at); cam.updateMatrixWorld();
         minY = 9; maxY = -9; maxX = 0;
         for (const p of V.fit) { v1.set(...p).project(cam); minY = Math.min(minY, v1.y); maxY = Math.max(maxY, v1.y); maxX = Math.max(maxX, Math.abs(v1.x)); }
-        const off = (maxY + minY) / 2 - (top + bottom) / 2 - Math.max(0, top - bottom - (maxY - minY)) * 0.12; // 가운데보다 조금 위
+        const off = maxY - top; // 성을 위쪽에 맞추고 남는 자리는 아래로
         at.addScaledVector(v2.set(0, 1, 0).applyQuaternion(cam.quaternion), off * d * Math.tan((cam.fov * Math.PI) / 360));
       }
       if (maxX > 0.97 || maxY - minY > top - bottom) lo = d; else hi = d;

@@ -10,10 +10,11 @@ const $ = (id) => document.getElementById(id);
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
   pause: svg('<path d="M8 5v14M16 5v14" stroke-width="3"/>'), play: svg('<path d="M7 4l13 8-13 8z" fill="currentColor"/>'),
+  effects: svg('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path d="M3 3l18 18"/>'),
   sound: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 010 7M19 6a9 9 0 010 12"/>'), mute: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>'),
 };
 
-let game = new Game(), view, ui, started = false, paused = false, speed = 1, armed = false, building = null, muted = false;
+let game = new Game(), view, ui, started = false, paused = false, speed = 1, armed = false, building = null, sound = 0;
 let pointer = null, holding = false, shownEnd = null, auto = false, autoLeft = 0, saved = null;
 const AUTO_WAIT = 6; // 자동 시작까지 기다리는 초
 
@@ -41,7 +42,14 @@ function chooseBuild(what) {
 // 손가락에 가리지 않도록 터치에서는 조금 위를 가리킨다
 const buildSite = () => { const p = view.pick(pointer.x, pointer.y - (pointer.touch ? 56 : 0), 0); return p && { ...game.site(building, p.x, p.z), p }; };
 function setPaused(p) { paused = p; $('btnPause').innerHTML = p ? ICON.play : ICON.pause; $('btnPause').classList.toggle('on', p); if (p) ui.toast('일시정지', 1.2); }
-function setMute(m) { muted = m; audio.setMuted(m); $('btnSound').innerHTML = m ? ICON.mute : ICON.sound; }
+// 0 모두 켬, 1 음악만 끔, 2 모두 끔
+const SOUND = [['sound', '음악과 효과음'], ['effects', '효과음만'], ['mute', '소리 끔']];
+function setSound(n) {
+  sound = n; audio.setMuted(n === 2, n === 0); $('btnSound').innerHTML = ICON[SOUND[n][0]]; $('btnSound').title = `소리: ${SOUND[n][1]} (M)`;
+  try { localStorage.setItem('goblin-sound', n); } catch { /* 저장 불가 */ }
+}
+const nextSound = () => { setSound((sound + 1) % 3); if (started) ui.toast(SOUND[sound][1], 1.2); };
+const lastSound = () => { try { return Math.min(2, Math.max(0, localStorage.getItem('goblin-sound') | 0)); } catch { return 0; } };
 function setSpeed(s) { speed = s; $('btnSpeed').textContent = s + '×'; $('btnSpeed').classList.toggle('on', s > 1); }
 function start(from) {
   if (started) return;
@@ -70,7 +78,7 @@ let ready = false;
 const label = () => { $('btnPlay').disabled = false; $('btnPlay').textContent = $('btnLoad').hidden ? '성벽에 오르기' : '처음부터'; };
 $('btnPause').onclick = () => setPaused(!paused);
 $('btnSpeed').onclick = () => setSpeed(speed === 1 ? 2 : speed === 2 ? 3 : 1);
-$('btnSound').onclick = () => setMute(!muted);
+$('btnSound').onclick = nextSound;
 $('btnWave').onclick = () => { if (playing()) game.startWave(); };
 $('btnRain').onclick = toggleRain;
 ui.onBuild = chooseBuild;
@@ -79,14 +87,14 @@ $('btnRetry').onclick = retry;
 $('btnAuto').onclick = () => { setAuto(!auto); if (started) ui.toast(auto ? '다음 공세를 자동으로 시작합니다' : '자동 시작을 껐습니다', 1.6); };
 $('btnAgain').onclick = restart;
 $('btnEndless').onclick = () => { game.continueEndless(); save.store(game.save()); autoLeft = AUTO_WAIT; shownEnd = null; $('result').hidden = true; document.body.classList.remove('ended'); };
-setPaused(false); setMute(false); setSpeed(1); setAuto(false);
+setPaused(false); setSound(lastSound()); setSpeed(1); setAuto(false);
 offer(save.local());
 // 이 기기에 기록이 없으면 계정의 기록을 잠깐 기다린다
 const cloud = save.remote().then(offer), waited = saved ? null : Promise.race([cloud, new Promise((ok) => setTimeout(ok, 4000))]);
 
 const canvas = $('scene');
 const touches = new Map();
-let placing = false, drag = null, pinch = null;
+let placing = false, drag = null, pinch = null, tapped = null;
 const track = (e) => { pointer = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }; };
 const spread = () => { const [a, b] = [...touches.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
 canvas.addEventListener('pointerdown', (e) => {
@@ -95,7 +103,7 @@ canvas.addEventListener('pointerdown', (e) => {
   try { canvas.setPointerCapture(e.pointerId); } catch {}
   if (e.pointerType === 'touch') {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (touches.size === 2) { holding = placing = false; pinch = spread(); return; } // 두 손가락: 확대·이동
+    if (touches.size === 2) { holding = placing = false; tapped = null; pinch = spread(); return; } // 두 손가락: 확대·이동
     if (touches.size > 2) return;
   }
   if (e.button === 1 || e.button === 2) { drag = { x: e.clientX, y: e.clientY, moved: 0 }; return; }
@@ -106,6 +114,7 @@ canvas.addEventListener('pointerdown', (e) => {
   ui.close();
   if (!view.pick(pointer.x, pointer.y, pointer.touch ? 26 : 18)?.goblin) {
     const b = view.pickBuilding(pointer.x, pointer.y, pointer.touch ? 14 : 8);
+    if (b && pointer.touch) { tapped = b; return; } // 두 손가락 확대의 첫 손가락일 수 있으니 뗄 때 연다
     if (b) return ui.open(b);
   }
   // 열린 간판을 닫는 첫 누름에는 쏘지 않는다
@@ -121,6 +130,7 @@ const release = () => { holding = placing = false; };
 const lift = (e) => {
   touches.delete(e.pointerId);
   if (pinch) { if (!touches.size) pinch = null; release(); return; }
+  if (tapped) { if (e.type === 'pointerup' && playing()) ui.open(tapped); tapped = null; return; }
   if (drag) { if (drag.moved < 6) { armed = false; setBuilding(null); } drag = null; return; }
   if (placing && building && playing() && e.type === 'pointerup') {
     track(e);
@@ -144,7 +154,7 @@ addEventListener('keydown', (e) => {
   else if (k === 'KeyQ') toggleRain();
   else if (k === 'KeyP') setPaused(!paused);
   else if (k === 'KeyA') $('btnAuto').click();
-  else if (k === 'KeyM') setMute(!muted);
+  else if (k === 'KeyM') nextSound();
   else if (k === 'Escape') { armed = false; setBuilding(null); ui.close(); }
   else if (/^Digit[1-8]$/.test(k)) chooseBuild([...Object.keys(TOWERS), 'wall'][k.at(-1) - 1]);
 });
@@ -200,6 +210,7 @@ function tick(now) {
   if (game.gate.lastHit !== undefined && game.time - game.gate.lastHit < 0.1 && clock - gateSound > 0.35 && !paused && !game.over) {
     gateSound = clock; audio.play('gate'); view.burst({ x: 0, y: SUMMIT + 2, z: GATE_Z + 2.4 }, 4, ['#8a5a34', '#5b3820'], { size: 0.3 });
   }
+  audio.scene(game.phase !== 'wave' ? 0 : game.goblins.some((g) => g.type === 'king' || g.type === 'lord') ? 2 : 1, paused);
   const hover = started && pointer && !pointer.touch && !holding && !armed && !building && !aim?.goblin ? view.pickBuilding(pointer.x, pointer.y) : null;
   canvas.style.cursor = hover ? 'pointer' : '';
   if (building) view.showGhost(building, pointer && (!pointer.touch || placing) ? buildSite() : null);
