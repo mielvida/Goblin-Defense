@@ -22,7 +22,7 @@ const MOODS = Object.fromEntries(Object.entries({
 }).map(([k, [sun, power, hemi, fill, fog, sky, exposure, lamp]]) => [k, { sun: new THREE.Color(sun), hemi: new THREE.Color(hemi), fog: new THREE.Color(fog), sky: new THREE.Color(sky), power, fill, exposure, lamp }]));
 
 // 이 점들이 모두 화면에 들어오도록 카메라 거리를 맞춘다
-const VIEW = { dir: [0.1, 0.56, 1], fov: 34, look: [0, 16, 10], fit: [[-32, 10, 34], [33, 5, 47], [-34, 2, 54], [0, 56, -34], [7, 58.5, -32], [-15, 46, -23], [15, 46, -23], [0, 0, 55]] };
+const VIEW = { dir: [0.1, 0.52, 1], fov: 34, look: [0, 16, 10], fit: [[-32, 10, 34], [33, 5, 47], [-34, 2, 54], [0, 56, -34], [7, 58.5, -32], [-15, 46, -23], [15, 46, -23], [0, 0, 55]] };
 
 export class View {
   constructor(canvas, game) {
@@ -153,7 +153,7 @@ export class View {
     const dir = new THREE.Vector3(...V.dir); if (this.aspect < 0.8) dir.y = 0.85; dir.normalize();
     const look = new THREE.Vector3(...V.look);
     const portrait = this.aspect < 0.8;
-    const top = portrait ? 0.72 : this.height < 500 ? 0.74 : 0.99, bottom = -1 + (2 * (this.width <= 600 ? 146 : this.height < 500 ? 84 : 118)) / this.height; // 아래 선반이 차지하는 높이
+    const top = portrait ? 1 - 156 / this.height : this.height < 500 ? 0.8 : 0.99, bottom = -1 + (2 * (this.width <= 600 ? 146 : this.height < 500 ? 84 : 98)) / this.height; // 아래 선반이 차지하는 높이
     let lo = 30, hi = 420;
     for (let i = 0; i < 26; i++) {
       const d = (lo + hi) / 2;
@@ -167,7 +167,7 @@ export class View {
         const off = maxY - top; // 성을 위쪽에 맞추고 남는 자리는 아래로
         at.addScaledVector(v2.set(0, 1, 0).applyQuaternion(cam.quaternion), off * d * Math.tan((cam.fov * Math.PI) / 360));
       }
-      if (maxX > 0.97 || maxY - minY > top - bottom) lo = d; else hi = d;
+      if (maxX > (portrait ? 1.06 : 0.97) || maxY - minY > top - bottom) lo = d; else hi = d;
       cam.userData.dist = d;
     }
     return { pos: cam.position.clone(), quat: cam.quaternion.clone(), fov: cam.fov, dist: cam.userData.dist };
