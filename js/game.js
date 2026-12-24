@@ -1,6 +1,6 @@
 // 게임 규칙. 화면을 전혀 모르며, 일어난 일은 events 배열로 알린다.
 import * as C from './config.js';
-import { pathAt, heightAt, GATE_S, GATE_Z, SUMMIT, wallSpots, towerPads } from './terrain.js';
+import { pathAt, heightAt, nearestOnPath, GATE_S, GATE_Z, SUMMIT } from './terrain.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 export const HERO_POS = { x: 0, y: SUMMIT + 9.6, z: GATE_Z + 0.6 };
@@ -22,9 +22,9 @@ export class Game {
     this.levels = { damage: 0, rate: 0, multi: 0, fire: 0 };
     this.hero = { aim: null, cooldown: 0 };
     this.rainCooldown = 0;
-    this.gate = { kind: 'gate', level: 0, hp: C.GATES[0].hp, max: C.GATES[0].hp, s: GATE_S, spent: 0 };
-    this.walls = wallSpots.map((p, i) => ({ kind: 'wall', id: i, level: -1, hp: 0, max: 0, s: p.s, pos: p, spent: 0 }));
-    this.towers = towerPads.map((p, i) => ({ kind: 'tower', id: i, type: null, level: -1, pos: p, cooldown: 0, spent: 0 }));
+    this.gate = { kind: 'gate', level: 0, hp: C.GATES[0].hp, max: C.GATES[0].hp, s: GATE_S };
+    this.walls = [];
+    this.towers = [];
     this.nextId = 1;
   }
   emit(type, data = {}) { this.events.push({ type, ...data }); }
@@ -74,26 +74,55 @@ export class Game {
     this.emit('upgrade', { key });
     return true;
   }
-  nextTower(t, type = t.type) { return C.TOWERS[type].levels[t.level + 1] || null; }
-  buildTower(t, type = t.type) {
-    if (this.over || !type || (t.type && t.type !== type)) return false;
-    const next = this.nextTower(t, type);
-    if (!next || !this.pay(next.cost)) return false;
-    t.type = type; t.level++; t.spent += next.cost;
+  // 같은 종류를 많이 세울수록 비싸진다
+  placeCost(what) {
+    const wall = what === 'wall', n = wall ? this.walls.length : this.towers.length;
+    return Math.round(((wall ? C.WALLS[0].cost : C.TOWERS[what].levels[0].cost) * (1 + C.BUILD.costGrowth * n)) / 5) * 5;
+  }
+  // 가리킨 곳을 실제로 놓일 자리로 바꾸고, 놓을 수 없으면 이유를 준다
+  site(what, x, z) {
+    const B = C.BUILD, near = nearestOnPath(x, z);
+    if (what === 'wall') {
+      const s = Math.max(B.wallFrom, Math.min(GATE_S - B.wallToGate, near.s));
+      const why = near.dist > 7 ? '방벽은 길 위에 세웁니다' : this.walls.length >= B.maxWalls ? `방벽은 ${B.maxWalls}개까지입니다`
+        : this.walls.some((w) => Math.abs(w.s - s) < B.wallGap) ? '다른 방벽과 너무 가깝습니다' : null;
+      return { s, pos: { s, ...pathAt(s) }, why };
+    }
+    const why = near.dist < B.pathGap ? '길에서 조금 떨어뜨려 주세요'
+      : Math.abs(x) > 50 || z > 66 || z < -21 ? '성에서 너무 멉니다'
+      : z < -17.5 && Math.abs(x) < 18 ? '성벽과 너무 가깝습니다'
+      : this.towers.some((t) => Math.hypot(t.pos.x - x, t.pos.z - z) < B.towerGap) ? '다른 탑과 너무 가깝습니다' : null;
+    return { pos: { x, y: heightAt(x, z), z }, why };
+  }
+  place(what, x, z) {
+    const site = this.site(what, x, z), cost = this.placeCost(what);
+    if (this.over || site.why || !this.pay(cost)) return null;
+    const hp = C.WALLS[0].hp;
+    const b = what === 'wall' ? { kind: 'wall', level: 0, hp, max: hp, s: site.s, pos: site.pos }
+      : { kind: 'tower', type: what, level: 0, pos: site.pos, cooldown: 0, spent: cost };
+    (what === 'wall' ? this.walls : this.towers).push(b);
+    this.emit('build', { target: b });
+    return b;
+  }
+  nextTower(t) { return C.TOWERS[t.type].levels[t.level + 1] || null; }
+  upgradeTower(t) {
+    const next = this.nextTower(t);
+    if (this.over || !next || !this.pay(next.cost)) return false;
+    t.level++; t.spent += next.cost;
     this.emit('build', { target: t });
     return true;
   }
   sellTower(t) {
-    if (this.over || !t.type) return false;
+    if (this.over || !this.towers.includes(t)) return false;
     this.gold += Math.round(t.spent * C.SELL_RATE);
-    t.type = null; t.level = -1; t.spent = 0;
-    this.emit('build', { target: t, sold: true });
+    this.towers = this.towers.filter((o) => o !== t);
+    this.emit('sold', { target: t });
     return true;
   }
   tiers(b) { return b.kind === 'gate' ? C.GATES : C.WALLS; }
-  buildBarrier(b) {
+  upgradeBarrier(b) {
     const next = this.tiers(b)[b.level + 1];
-    if (this.over || !next || !this.pay(next.cost)) return false;
+    if (this.over || b.hp <= 0 || !next || !this.pay(next.cost)) return false;
     b.level++; b.max = next.hp; b.hp = next.hp;
     this.emit('build', { target: b });
     return true;
@@ -101,7 +130,7 @@ export class Game {
   repairCost(b) { return Math.ceil((b.max - b.hp) * C.REPAIR_COST_PER_HP); }
   repair(b) {
     const cost = this.repairCost(b);
-    if (this.over || b.level < 0 || cost <= 0) return false;
+    if (this.over || b.hp <= 0 || cost <= 0) return false;
     // 돈이 모자라면 가진 만큼만 수리한다
     const paid = Math.min(cost, Math.floor(this.gold));
     if (paid <= 0) { this.emit('poor'); return false; }
@@ -117,7 +146,7 @@ export class Game {
     const dist = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
     const lift = goblin ? goblin.def.size * 1.1 : 0;
     this.arrows.push({ from: { ...from }, to: { x: to.x, y: to.y + lift, z: to.z }, lift, goblin, damage, kind, burn, pierce,
-      t: 0, life: 0.18 + dist / 62, arc: 1 + dist * 0.09 });
+      t: 0, life: 0.18 + dist / 78, arc: 1 + dist * 0.09 });
     if (goblin) goblin.incoming += damage;
   }
   hurt(g, damage, { pure = false, burn = 0 } = {}) {
@@ -209,7 +238,6 @@ export class Game {
 
   updateTowers(dt) {
     for (const t of this.towers) {
-      if (!t.type) continue;
       t.cooldown -= dt;
       if (t.cooldown > 0) continue;
       const L = C.TOWERS[t.type].levels[t.level];
@@ -283,7 +311,7 @@ export class Game {
     b.lastHit = this.time;
     if (b.hp === 0) {
       this.emit('broken', { target: b });
-      if (b.kind === 'wall') { b.level = -1; b.max = 0; }
+      if (b.kind === 'wall') this.walls = this.walls.filter((w) => w !== b);
     }
   }
 }

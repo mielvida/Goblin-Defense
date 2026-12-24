@@ -1,12 +1,11 @@
 // 산의 모양과 구불구불한 길. three.js에 의존하지 않는 순수 계산이다.
-import { TOWER_PADS, WALL_SPOTS } from './config.js';
-
 const POINTS = [
-  [-46, 42], [-32, 37], [-12, 33.5], [8, 32.5], [18, 30.5], [21.5, 26], [16, 22], [2, 20.3], [-13, 18.8],
-  [-21, 15.5], [-20.5, 10], [-13, 7.4], [0, 6.2], [11, 4.6], [17, 1], [16, -4], [9, -6.6], [0, -7.4],
-  [-8, -9], [-11.5, -12.5], [-8, -16], [-2.5, -17.6], [0, -20], [0, -26],
+  [-64, 68], [-47, 59.5], [-26, 54], [-4, 53.4], [16, 51.2], [27.5, 49.5], [30.5, 45.6], [24, 41.8], [6, 41.6], [-14, 39.8],
+  [-26.5, 38], [-29.5, 34], [-22, 30.8], [-4, 31.2], [14, 29.4], [24, 27.4], [27, 23.5], [20, 20.4], [4, 20.6], [-13, 19.4],
+  [-22, 17], [-24.5, 13.2], [-17, 10.4], [-2, 10.4], [13, 8.8], [20, 6.6], [21, 3], [14, 0.6], [1, 0.6], [-11, -0.6],
+  [-17, -2.8], [-17.5, -6.4], [-10, -8.8], [1, -8.9], [9.5, -10.2], [12.8, -13], [9, -15.8], [3, -17], [0, -19.5], [0, -26],
 ];
-export const SUMMIT = 26;
+export const SUMMIT = 34;
 export const GATE_Z = -23;
 export const PLAIN_Y = -1.6;
 
@@ -22,11 +21,10 @@ export function noise(x, z) {
 }
 
 function mountain(x, z) {
-  const up = SUMMIT * clamp((35 - z) / 54, 0, 1);
   const back = 1 - smooth(-41, -70, z) ;
-  const k = clamp((35 - z) / 54, 0, 1);
-  const half = lerp(33, 17, k);
-  return up * (1 - smooth(half, half + 26, Math.abs(x))) * back;
+  const k = clamp((55 - z) / 74, 0, 1);
+  const half = lerp(42, 17, k);
+  return SUMMIT * k * (1 - smooth(half, half + 26, Math.abs(x))) * back;
 }
 
 // 길을 0.25 간격으로 샘플링
@@ -73,24 +71,23 @@ export function pathAt(s, side = 0) {
 }
 export function nearestOnPath(x, z) {
   let best = Infinity, bi = 0;
-  for (let i = 0; i < samples.length; i += 2) {
-    const p = samples[i], d = (p.x - x) ** 2 + (p.z - z) ** 2;
-    if (d < best) { best = d; bi = i; }
-  }
+  const scan = (from, to, step) => {
+    for (let i = Math.max(0, from); i < Math.min(samples.length, to); i += step) {
+      const p = samples[i], d = (p.x - x) ** 2 + (p.z - z) ** 2;
+      if (d < best) { best = d; bi = i; }
+    }
+  };
+  scan(0, samples.length, 5); scan(bi - 4, bi + 5, 1);
   return { s: bi * 0.25, dist: Math.sqrt(best), y: samples[bi].y };
 }
 
-export const edgeFade = (x, z) => Math.max(smooth(56, 77, Math.abs(x)), smooth(72, 92, z), smooth(-60, -74, z));
+export const edgeFade = (x, z) => Math.max(smooth(72, 93, Math.abs(x)), smooth(88, 110, z), smooth(-60, -74, z));
 
 function rawHeight(x, z) {
   const m = mountain(x, z), near = nearestOnPath(x, z);
   const crag = (noise(x * 0.16, z * 0.16) - 0.45) * 4.5 + (noise(x * 0.5 + 9, z * 0.5) - 0.5) * 1.5;
   const wild = m + crag * (0.25 + 0.75 * smooth(0, 8, m));
   let h = lerp(near.y, wild, smooth(2.6, 6, near.dist));
-  for (const [px, pz] of TOWER_PADS) {
-    const d = Math.hypot(px - x, pz - z);
-    if (d < 4) h = lerp(mountain(px, pz) + 0.6, h, smooth(1.9, 3.8, d));
-  }
   // 성이 앉을 자리를 평평하게
   const e = Math.max(Math.abs(x) - 16, Math.abs(z + 31) - 9);
   h = lerp(SUMMIT, h, smooth(0, 5, e));
@@ -99,7 +96,7 @@ function rawHeight(x, z) {
 }
 
 // 높이 격자를 한 번만 만들고 이후에는 보간해서 쓴다
-export const GRID = { x0: -80, z0: -76, nx: 161, nz: 171, cell: 1 };
+export const GRID = { x0: -96, z0: -76, nx: 193, nz: 189 };
 const heights = new Float32Array(GRID.nx * GRID.nz);
 for (let j = 0; j < GRID.nz; j++) for (let i = 0; i < GRID.nx; i++) heights[j * GRID.nx + i] = rawHeight(GRID.x0 + i, GRID.z0 + j);
 
@@ -110,5 +107,3 @@ export function heightAt(x, z) {
 }
 
 export const GATE_S = nearestOnPath(0, GATE_Z + 1.2).s;
-export const wallSpots = WALL_SPOTS.map(([x, z]) => { const s = nearestOnPath(x, z).s; return { s, ...pathAt(s) }; });
-export const towerPads = TOWER_PADS.map(([x, z]) => ({ x, z, y: heightAt(x, z) }));

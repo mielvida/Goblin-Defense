@@ -157,6 +157,11 @@ export function makeArcher(cloth = '#b3202c') {
 export function makeTower(type, level) {
   const p = [], h = 4 + level * 0.7, root = new THREE.Group();
   const main = type === 'archer' ? [WOOD, '#8a5a34', '#b8aa9a'][level] : ['#8f857d', '#a89d94', '#5d6675'][level];
+  // 비탈에 세워도 떠 보이지 않도록 돌 기초를 땅속까지 내린다
+  p.push([cyl(1.95, 2.35, 4.4, 8), '#9a8276', [0, -1.75, 0]], [cyl(2.1, 2.1, 0.3, 8), '#b8a497', [0, 0.45, 0]]);
+  for (let i = 0; i < 6; i++) p.push([ball(0.5, 0), '#8b7369', [Math.sin(i * 1.05 + 0.4) * 2.1, -0.1 - (i % 3) * 0.7, Math.cos(i * 1.05 + 0.4) * 2.1]]);
+  // 단계만큼 걸리는 깃발
+  for (let i = 0; i <= level; i++) { const x = (i - level / 2) * 0.75; p.push([box(0.5, 1, 0.08), '#d2293a', [x, h - 1, 1.62]], [cone(0.35, 0.4, 4), '#d2293a', [x, h - 1.6, 1.62], [Math.PI, Math.PI / 4, 0], [1, 1, 0.12]], [ball(0.13, 0), '#ffc93c', [x, h - 0.9, 1.68]]); }
   p.push([cyl(1.35, 1.75, h, type === 'archer' ? 6 : 8), main, [0, h / 2 - 0.3, 0]], [cyl(1.95, 1.45, 0.6, type === 'archer' ? 6 : 8), STONE2, [0, h, 0]]);
   if (type === 'archer') {
     for (const [x, z] of [[1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [-1.2, -1.2]]) p.push([cyl(0.1, 0.1, 2.5, 4), DARK, [x, h + 1.4, z]]);
@@ -176,4 +181,35 @@ export function makeTower(type, level) {
   root.add(head);
   root.userData.head = head;
   return root;
+}
+
+// ── 메뉴에 쓰는 작은 3D 그림 ──
+export function renderIcons(size = 160) {
+  const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+  r.setSize(size, size, false);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 100), sun = new THREE.DirectionalLight('#ffe2b8', 3.2);
+  sun.position.set(-3, 5, 5); scene.add(sun, new THREE.HemisphereLight('#d5ecf5', '#a0694a', 2));
+  const shaft = (x, y, tilt, head = 1) => {
+    const c = Math.cos(tilt), s = Math.sin(tilt), at = (l) => [x - s * l, y + c * l, 0], rot = [0, 0, tilt];
+    return [[cyl(0.09, 0.09, 3, 6), '#e8c48f', at(0), rot], [cone(0.32 * head, 0.85 * head, 4), '#dfe4ea', at(1.5 + 0.35 * head), rot], [box(0.62, 0.75, 0.08), '#d2293a', at(-1.2), rot], [box(0.08, 0.75, 0.62), '#b3202c', at(-1.2), rot]];
+  };
+  const flame = [[ball(0.75), '#ff7a1a', [-1, 1.15, 0], [0, 0, 0], [1, 1.25, 1]], [cone(0.62, 1.5, 6), '#ff7a1a', [-1.15, 2, 0], [0, 0, 0.1]], [cone(0.4, 1, 6), '#ffc93c', [-0.8, 1.35, 0.65]], [cone(0.3, 0.8, 5), '#ff5533', [-0.45, 1.75, 0], [0, 0, -0.3]]];
+  const models = {
+    archer: [makeTower('archer', 0), 2.9, 11], ballista: [makeTower('ballista', 0), 2, 9.6], wall: [makeWall(0), 1.2, 7],
+    damage: [mesh(shaft(0.1, -0.2, 0.7, 1.9)), 0, 4.2],
+    rate: [mesh([...shaft(-0.7, -0.5, 0.7), ...shaft(0.1, 0, 0.7), ...shaft(0.9, 0.5, 0.7)]), 0, 4.6],
+    multi: [mesh([...shaft(-0.75, 0, 0.5), ...shaft(0, 0.15, 0), ...shaft(0.75, 0, -0.5)]), 0.1, 4.6],
+    fire: [mesh([...shaft(0.1, -0.2, 0.7), ...flame]), 0.2, 4.8],
+    rain: [mesh([-1.3, -0.45, 0.45, 1.3].flatMap((x, i) => shaft(x, (i % 2) * 0.9 - 0.4, Math.PI - 0.25))), 0, 5],
+  };
+  const out = {};
+  for (const [name, [obj, y, span]] of Object.entries(models)) {
+    scene.add(obj);
+    const flat = 'damage rate multi fire rain'.includes(name), d = span / 2 / Math.tan((12 * Math.PI) / 180);
+    cam.position.set(flat ? 0 : d * 0.42, y + (flat ? 0 : d * 0.24), d * (flat ? 1 : 0.88)); cam.lookAt(0, y, 0);
+    r.render(scene, cam); out[name] = r.domElement.toDataURL();
+    scene.remove(obj);
+  }
+  r.dispose(); r.forceContextLoss();
+  return out;
 }

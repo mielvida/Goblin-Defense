@@ -11,20 +11,27 @@ const BOTS = {
   '능숙한 플레이': { aim: 0.85, shop: true, rain: true },
 };
 
+// 위쪽 굽이 사이부터 채워 내려온다
+const SITES = [[-5, -4.4], [4, -4.6], [-2, 5.4], [8, 4.6], [-9, 5], [0, 15.3], [9, 14.6], [-10, 14.8], [-1, 25.8], [10, 25]];
+const WALL_AT = [[0, -9], [2, 0.6], [0, 10.4]];
 function shop(g) {
+  const n = g.towers.length, can = (cost) => cost !== null && g.gold >= cost;
+  const tower = (type) => n < SITES.length && can(g.placeCost(type)) && g.place(type, ...SITES[n]);
+  const wall = () => { const w = WALL_AT.find(([x, z]) => !g.site('wall', x, z).why); return w && can(g.placeCost('wall')) && g.place('wall', ...w); };
   const wish = [
     () => g.gate.hp < g.gate.max * 0.6 && g.repair(g.gate),
-    ...[5, 4, 6].map((i) => () => !g.towers[i].type && g.gold >= 60 && g.buildTower(g.towers[i], 'archer')),
-    () => g.walls[2].level < 0 && g.gold >= 40 && g.buildBarrier(g.walls[2]),
-    () => g.levels.damage < 2 && g.gold >= g.upgradeCost('damage') && g.upgrade('damage'),
-    () => g.gate.level < 1 && g.gold >= 120 && g.buildBarrier(g.gate),
-    () => !g.towers[3].type && g.gold >= 110 && g.buildTower(g.towers[3], 'ballista'),
-    () => g.towers.some((t) => t.type && t.level < 2 && g.gold >= g.nextTower(t).cost && g.buildTower(t)),
-    () => ['multi', 'rate', 'fire', 'damage'].some((k) => g.upgradeCost(k) && g.gold >= g.upgradeCost(k) && g.upgrade(k)),
-    () => g.walls.some((w) => w.level < 2 && g.gold >= 160 && g.buildBarrier(w)),
-    () => g.gate.level < 2 && g.gold >= 260 && g.buildBarrier(g.gate),
+    () => n < 2 && tower('archer'),
+    () => !g.walls.length && wall(),
+    () => g.levels.damage < 2 && can(g.upgradeCost('damage')) && g.upgrade('damage'),
+    () => g.towers.length < 4 && tower(g.towers.length === 3 ? 'ballista' : 'archer'),
+    () => g.gate.level < 1 && can(120) && g.upgradeBarrier(g.gate),
+    () => g.towers.some((t) => t.level < 2 && can(g.nextTower(t).cost) && g.upgradeTower(t)),
+    () => ['multi', 'rate', 'fire', 'damage'].some((k) => can(g.upgradeCost(k)) && g.upgrade(k)),
+    () => g.towers.length < SITES.length && tower(g.towers.length % 2 ? 'ballista' : 'archer'),
+    () => g.walls.some((w) => w.level < 2 && can(160) && g.upgradeBarrier(w)),
+    wall,
   ];
-  for (let n = 0; n < 30 && wish.some((f) => f()); n++);
+  for (let k = 0; k < 30 && wish.some((f) => f()); k++);
 }
 function play(bot) {
   const g = new Game(), dt = 1 / 30, log = [];
@@ -50,7 +57,23 @@ function play(bot) {
   return { won: g.phase === 'won', wave: g.wave, min: g.time / 60, log };
 }
 
-const N = 12, summary = {};
+// 건설 규칙
+{
+  const g = new Game(); g.gold = 1e5;
+  for (const [x, z] of SITES) assert(g.place('archer', x, z), `탑 자리 ${x},${z}: ${g.site('archer', x, z).why}`);
+  assert(g.site('archer', 0, 10.4).why, '길 위에는 탑을 못 세운다');
+  assert(g.site('archer', ...SITES[0]).why, '탑은 겹칠 수 없다');
+  assert(g.placeCost('archer') > 60, '많이 세울수록 비싸다');
+  const w = g.place('wall', 0, 11); assert(w && g.site('wall', 1, 10).why, '방벽은 겹칠 수 없다');
+  g.strike(w, 1e9); assert.equal(g.walls.length, 0); assert(!g.site('wall', 0, 11).why, '무너진 자리에 다시 세울 수 있다');
+  const gold = g.gold; g.sellTower(g.towers[0]); assert(g.gold > gold && g.towers.length === SITES.length - 1);
+}
+{
+  const { GATE_S } = await import('../js/terrain.js');
+  console.log(`길 길이 ${GATE_S.toFixed(0)}, 보통 고블린이 성문까지 ${(GATE_S / 3.7).toFixed(0)}초`);
+}
+
+const N = 10, summary = {};
 for (const [name, bot] of Object.entries(BOTS)) {
   const runs = Array.from({ length: N }, () => play(bot));
   const avg = (f) => runs.reduce((s, r) => s + f(r), 0) / N;

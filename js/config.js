@@ -1,14 +1,14 @@
 // 게임 밸런스 수치는 모두 이 파일에 있다.
 
-export const START_GOLD = 130;
+export const START_GOLD = 150;
 
 export const GOBLINS = {
-  grunt:  { name: '고블린',       hp: 30,   speed: 4.2, dps: 7,  gold: 5,   armor: 0, size: 1.25,  radius: 0.9 },
-  runner: { name: '날쌘 고블린',  hp: 18,   speed: 7.2, dps: 5,  gold: 4,   armor: 0, size: 1.1, radius: 0.8 },
-  shield: { name: '방패 고블린',  hp: 62,   speed: 3.5, dps: 9,  gold: 8,   armor: 5, size: 1.35, radius: 1.0 },
-  bomber: { name: '폭탄 고블린',  hp: 36,   speed: 4.6, dps: 0,  gold: 8,   armor: 0, size: 1.25,  radius: 0.9, blast: 90 },
-  ogre:   { name: '오우거',       hp: 420,  speed: 2.7, dps: 32, gold: 40,  armor: 3, size: 2.3,  radius: 1.6, boss: true },
-  king:   { name: '고블린 왕',    hp: 1500, speed: 2.3, dps: 48, gold: 250, armor: 5, size: 2.9,  radius: 2.0, boss: true },
+  grunt:  { name: '고블린',       hp: 30,   speed: 3.7, dps: 7,  gold: 5,   armor: 0, size: 1.5,  radius: 0.9 },
+  runner: { name: '날쌘 고블린',  hp: 18,   speed: 6.2, dps: 5,  gold: 4,   armor: 0, size: 1.3, radius: 0.8 },
+  shield: { name: '방패 고블린',  hp: 62,   speed: 3.1, dps: 9,  gold: 8,   armor: 5, size: 1.6, radius: 1.0 },
+  bomber: { name: '폭탄 고블린',  hp: 36,   speed: 4.0, dps: 0,  gold: 8,   armor: 0, size: 1.5,  radius: 0.9, blast: 90 },
+  ogre:   { name: '오우거',       hp: 420,  speed: 2.5, dps: 32, gold: 40,  armor: 3, size: 2.6,  radius: 1.6, boss: true },
+  king:   { name: '고블린 왕',    hp: 1500, speed: 2.2, dps: 48, gold: 250, armor: 5, size: 3.3,  radius: 2.0, boss: true },
 };
 
 // 한 묶음 = [종류, 마릿수, 간격(초), 시작 시각(초)]
@@ -24,7 +24,7 @@ export const WAVES = [
   { note: '오우거 셋',                      groups: [['ogre', 3, 6, 0], ['grunt', 22, 0.7, 3], ['runner', 14, 0.5, 14]] },
   { note: '고블린 왕이 직접 올라옵니다',    groups: [['shield', 10, 1.2, 0], ['king', 1, 1, 8], ['bomber', 8, 2, 10], ['grunt', 26, 0.7, 12], ['ogre', 2, 8, 20]] },
 ];
-export const hpScale = (wave) => 1 + 0.2 * (wave - 1) + 0.035 * (wave - 1) ** 2;
+export const hpScale = (wave) => 1 + 0.31 * (wave - 1) + 0.07 * (wave - 1) ** 2;
 
 export const HERO = { damage: 12, rate: 2.4 };
 export const UPGRADES = {
@@ -41,17 +41,17 @@ export const TOWERS = {
   archer: {
     name: '궁수탑', desc: '빠르게 한 명씩 쏩니다',
     levels: [
-      { cost: 60,  damage: 10, rate: 1.1, range: 15 },
-      { cost: 80,  damage: 17, rate: 1.4, range: 17 },
-      { cost: 150, damage: 27, rate: 1.8, range: 19 },
+      { cost: 60,  damage: 13, rate: 1.2, range: 16 },
+      { cost: 80,  damage: 22, rate: 1.5, range: 18 },
+      { cost: 150, damage: 36, rate: 1.9, range: 20 },
     ],
   },
   ballista: {
     name: '쇠뇌탑', desc: '느리지만 갑옷을 뚫고 3명까지 관통합니다',
     levels: [
-      { cost: 110, damage: 42,  rate: 0.42, range: 19 },
-      { cost: 140, damage: 75,  rate: 0.48, range: 21 },
-      { cost: 230, damage: 125, rate: 0.55, range: 24 },
+      { cost: 110, damage: 52,  rate: 0.42, range: 20 },
+      { cost: 140, damage: 95,  rate: 0.48, range: 22 },
+      { cost: 230, damage: 160, rate: 0.55, range: 25 },
     ],
   },
 };
@@ -71,5 +71,5 @@ export const SELL_RATE = 0.6;
 
 export const RAIN = { cooldown: 26, radius: 5.5, arrows: 26, duration: 1.4, damage: 16, splash: 1.8 };
 
-export const TOWER_PADS = [[-6, 26.3], [10, 26.4], [-9, 12.9], [7, 12.8], [-4, -0.8], [7, -1.2], [3, -13]];
-export const WALL_SPOTS = [[4, 20.4], [-2, 6.3], [2, -7.3]];
+// 건설 규칙: 탑은 길과 다른 탑에서 떨어진 산비탈 어디든, 방벽은 길 위 어디든
+export const BUILD = { pathGap: 3.9, towerGap: 3.7, wallGap: 14, wallFrom: 45, wallToGate: 9, maxWalls: 6, costGrowth: 0.12 };

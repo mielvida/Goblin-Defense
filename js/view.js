@@ -1,5 +1,6 @@
 // three.js 렌더링. Game의 상태를 읽기만 한다.
 import * as THREE from 'three';
+import { TOWERS } from './config.js';
 import { heightAt, noise, nearestOnPath, smooth, GRID, SUMMIT, GATE_Z, PLAIN_Y, edgeFade } from './terrain.js';
 import { HERO_POS } from './game.js';
 import * as K from './models.js';
@@ -12,8 +13,8 @@ const FOG = '#e9b48f';
 
 // 두 시점 모두 "이 점들이 화면에 들어오게" 거리를 맞춘다
 const VIEWS = {
-  front: { dir: [0.1, 0.5, 1], fov: 34, look: [0, 14, 2], fit: [[-24, 14, 14], [24, 8, 26], [-24, 2, 34], [0, 49, -34], [-15, 40, -23], [15, 40, -23], [0, 0, 39]] },
-  wall:  { dir: [0, 0.92, -0.72], fov: 46, look: [0, 12, 4], fit: [[-23, 14, 14], [23, 4, 26], [-24, 2, 34], [23, 24, -10], [-23, 24, -10], [0, 27, -19], [0, 0, 37]] },
+  front: { dir: [0.1, 0.5, 1], fov: 34, look: [0, 16, 10], fit: [[-32, 10, 34], [33, 5, 47], [-34, 2, 54], [0, 57, -34], [-15, 48, -23], [15, 48, -23], [0, 0, 56]] },
+  wall:  { dir: [0, 1, -0.74], fov: 46, top: 0.7, look: [0, 16, 10], fit: [[-24, 20, 14], [27, 14, 24], [-30, 8, 36], [30, 4, 47], [18, 32, -10], [-18, 32, -10], [0, 45, -23], [0, 0, 55]] },
 };
 
 export class View {
@@ -41,6 +42,7 @@ export class View {
     this.castle();
     this.camp();
     this.pools();
+    this.zoom = 1; this.panX = this.panY = 0;
     this.resize();
     addEventListener('resize', () => this.resize());
   }
@@ -49,10 +51,10 @@ export class View {
   lights() {
     this.scene.add(new THREE.HemisphereLight('#bfe0ee', '#a0694a', 1.5));
     const sun = new THREE.DirectionalLight('#ffd9a0', 3.1);
-    sun.position.set(-62, 74, 52); sun.target.position.set(0, 10, 0);
+    sun.position.set(-78, 92, 72); sun.target.position.set(0, 12, 14);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -56, right: 56, top: 52, bottom: -46, near: 10, far: 200 });
+    sun.shadow.mapSize.set(3072, 3072);
+    Object.assign(sun.shadow.camera, { left: -74, right: 74, top: 62, bottom: -62, near: 10, far: 260 });
     sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.12;
     this.scene.add(sun, sun.target);
   }
@@ -90,7 +92,7 @@ export class View {
     const paint = (x, z) => {
       const y = heightAt(x, z), n = noise(x * 0.3, z * 0.3);
       const slope = Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2;
-      c1.copy(C.low).lerp(C.grassA, smooth(0, 9, y + n * 5)).lerp(C.grassB, n * 0.8);
+      c1.copy(C.low).lerp(C.grassA, smooth(0, 11, y + n * 5)).lerp(C.grassB, n * 0.8);
       c1.lerp(n > 0.5 ? C.rock : C.rockB, smooth(0.62, 1.0, slope + (n - 0.5) * 0.3));
       const near = nearestOnPath(x, z);
       if (z > -27 && near.dist < 2.7 + (n - 0.5) * 0.7) c1.copy(noise(x * 0.9, z * 0.9) > 0.6 ? C.pathB : C.path);
@@ -118,24 +120,25 @@ export class View {
     const pine = K.merge([[K.cyl(0.18, 0.26, 1.2, 5), '#5a3a28', [0, 0.5, 0]], [K.cone(1.4, 2, 6), '#ffffff', [0, 1.8, 0]], [K.cone(1.1, 1.8, 6), '#ffffff', [0, 2.9, 0]], [K.cone(0.7, 1.5, 6), '#ffffff', [0, 3.9, 0]]]);
     const oak = K.merge([[K.cyl(0.2, 0.32, 1.6, 5), '#5a3a28', [0, 0.7, 0]], [K.ball(1.35), '#ffffff', [0, 2.4, 0]], [K.ball(0.95), '#f0f0f0', [0.8, 1.95, 0.3]], [K.ball(0.8), '#f0f0f0', [-0.75, 2.1, -0.2]]]);
     const rock = K.merge([[K.ball(0.9, 0), '#9a8276', [0, 0.25, 0], [0.4, 0.3, 0], [1.2, 0.8, 1]], [K.ball(0.5, 0), '#8b7369', [0.9, 0.1, 0.4]]]);
+    this.nature = []; // 건물을 세우면 그 자리의 나무와 바위를 치운다
     const put = (geo, n, colors, size, minDist) => {
       const m = new THREE.InstancedMesh(geo, K.solid, n); m.castShadow = m.receiveShadow = true;
       let k = 0;
       for (let tries = 0; k < n && tries < n * 30; tries++) {
-        const x = rand(-74, 74), z = rand(-56, 74), y = heightAt(x, z);
+        const x = rand(-90, 90), z = rand(-56, 92), y = heightAt(x, z);
         if (noise(x * 0.09 + 40, z * 0.09) < 0.42 && Math.random() < 0.8) continue;
-        if (nearestOnPath(x, z).dist < minDist || (Math.abs(x) < 20 && z < -17 && z > -45) || (z > 44 && Math.abs(x) < 34)) continue;
-        if (this.game.towers.some((t) => Math.hypot(t.pos.x - x, t.pos.z - z) < 3.6)) continue;
+        if (nearestOnPath(x, z).dist < minDist || (Math.abs(x) < 20 && z < -17 && z > -45) || (z > 63 && Math.abs(x) < 34)) continue;
         // 길 바로 앞의 큰 나무는 고블린을 가리므로 작게
         const s = rand(...size) * (nearestOnPath(x, z - 3).dist < 3.5 ? 0.5 : 1);
         m.setMatrixAt(k, m4.compose(v1.set(x, y - 0.15, z), q1.setFromAxisAngle(UP, rand(0, 6)), s1.set(s, s * rand(0.85, 1.2), s)));
+        this.nature.push({ m, k, x, z });
         m.setColorAt(k++, c1.set(colors[Math.floor(Math.random() * colors.length)]));
       }
       m.count = k; this.scene.add(m);
     };
-    put(pine, 210, ['#2f5b4c', '#3b6a50', '#28504a'], [0.75, 1.35], 4.2);
-    put(oak, 190, ['#d9602b', '#e58a2e', '#c23f2c', '#eab13c'], [0.7, 1.25], 4.4);
-    put(rock, 130, ['#ffffff', '#e8dcd4', '#d8ccc8'], [0.35, 1.3], 3.5);
+    put(pine, 300, ['#2f5b4c', '#3b6a50', '#28504a'], [0.75, 1.35], 4.2);
+    put(oak, 270, ['#d9602b', '#e58a2e', '#c23f2c', '#eab13c'], [0.7, 1.25], 4.4);
+    put(rock, 190, ['#ffffff', '#e8dcd4', '#d8ccc8'], [0.35, 1.3], 3.5);
   }
   castle() {
     const c = K.makeCastle(); c.position.y = SUMMIT; this.scene.add(c);
@@ -148,26 +151,25 @@ export class View {
     this.hero.position.set(HERO_POS.x, SUMMIT + 8.7, HERO_POS.z); this.scene.add(this.hero);
     this.guards = [-10, -6.5, 6.5, 10].map((x) => { const a = K.makeArcher('#2f5d73'); a.position.set(x, SUMMIT + 6.3, GATE_Z); this.scene.add(a); return a; });
     this.barriers = new Map(); this.towers = new Map();
-    const ring = new THREE.RingGeometry(1.5, 1.95, 28).rotateX(-Math.PI / 2);
-    this.pads = this.game.towers.map((t) => {
-      const m = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: '#fff3d6', transparent: true, opacity: 0.75 }));
-      m.position.set(t.pos.x, t.pos.y + 0.25, t.pos.z); this.scene.add(m); return m;
-    });
+    const hintGeo = K.merge([[K.cone(0.55, 0.7, 4), '#ffc93c', [0, 0.35, 0]], [K.box(0.36, 0.6, 0.36), '#e8a91f', [0, -0.25, 0]]]);
     this.range = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#fff3d6', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
     this.range.visible = false; this.scene.add(this.range);
     this.reticle = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.12, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d2293a', transparent: true, opacity: 0.9, depthTest: false }));
+    // 지금 강화할 수 있는 건물 위에 도는 금빛 화살촉
+    this.hints = Array.from({ length: 24 }, () => { const m = new THREE.Mesh(hintGeo, K.solid); m.visible = false; this.scene.add(m); return m; });
+    this.ghostMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.82 });
     this.reticle.renderOrder = 5; this.reticle.visible = false; this.scene.add(this.reticle);
   }
   camp() {
     // 산기슭의 고블린 야영지
     const tents = [];
-    for (const [x, z, s, c] of [[-37, 48, 1.3, '#7c4a32'], [-29, 47, 1, '#8f5b36'], [-44, 34, 1.1, '#6d3f34'], [-22, 45, 0.9, '#7c4a32']]) {
+    for (const [x, z, s, c] of [[-45, 69, 1.4, '#7c4a32'], [-36, 67, 1.1, '#8f5b36'], [-55, 54, 1.2, '#6d3f34'], [-27, 63, 1, '#7c4a32'], [-60, 76, 1.2, '#8f5b36']]) {
       const y = heightAt(x, z);
       tents.push([K.cone(3 * s, 4.4 * s, 5), c, [x, y + 2 * s, z], [0, x, 0]], [K.cyl(0.08, 0.08, 6 * s, 4), '#3b2b2b', [x, y + 3 * s, z]], [K.box(1.2 * s, 2 * s, 0.1), '#241616', [x, y + 0.9 * s, z + 2.2 * s], [-0.45, 0, 0]]);
     }
-    for (const [x, z] of [[-34, 33], [-31, 41.5]]) { const y = heightAt(x, z); tents.push([K.cyl(0.2, 0.28, 5, 5), '#4a3020', [x, y + 2.5, z]], [K.ball(0.7), '#eadfcb', [x, y + 5.3, z]], [K.box(1.8, 2, 0.1), '#6b8f2c', [x, y + 3.7, z + 0.2]]); }
+    for (const [x, z] of [[-38, 52.5], [-36, 60.5]]) { const y = heightAt(x, z); tents.push([K.cyl(0.2, 0.28, 5, 5), '#4a3020', [x, y + 2.5, z]], [K.ball(0.7), '#eadfcb', [x, y + 5.3, z]], [K.box(1.8, 2, 0.1), '#6b8f2c', [x, y + 3.7, z + 0.2]]); }
     this.scene.add(K.mesh(tents));
-    this.fires = [[-34, 44], [-25, 41.5]].map(([x, z]) => new THREE.Vector3(x, heightAt(x, z) + 0.3, z));
+    this.fires = [[-41, 63.5], [-31, 60.5]].map(([x, z]) => new THREE.Vector3(x, heightAt(x, z) + 0.3, z));
     this.fires.push(new THREE.Vector3(-3.4, SUMMIT + 7.4, GATE_Z + 2.7), new THREE.Vector3(3.4, SUMMIT + 7.4, GATE_Z + 2.7));
   }
   pools() {
@@ -190,7 +192,7 @@ export class View {
     cam.updateProjectionMatrix();
     const dir = new THREE.Vector3(...V.dir).normalize(), look = new THREE.Vector3(...V.look);
     const portrait = this.aspect < 0.8;
-    const top = portrait ? 0.66 : 0.9, bottom = portrait ? -0.56 : -0.74;
+    const top = portrait ? 0.7 : V.top || 0.9, bottom = portrait ? -0.46 : -0.6;
     let lo = 30, hi = 420;
     for (let i = 0; i < 26; i++) {
       const d = (lo + hi) / 2;
@@ -215,9 +217,9 @@ export class View {
     this.renderer.setSize(w, h, false);
     this.aspect = w / h; this.width = w; this.height = h;
     this.frames = { front: this.frame('front'), wall: this.frame('wall') };
-    this.from = this.to = this.frames[this.mode]; this.blend = 1;
+    this.from = this.to = this.frames[this.mode]; this.blend = 1; this.clampPan();
   }
-  setMode(mode) { this.from = this.frames[this.mode]; this.mode = mode; this.to = this.frames[mode]; this.blend = calm ? 1 : 0; }
+  setMode(mode) { this.zoom = 1; this.panX = this.panY = 0; this.from = this.frames[this.mode]; this.mode = mode; this.to = this.frames[mode]; this.blend = calm ? 1 : 0; }
   moveCamera(dt, t, intro) {
     this.blend = Math.min(1, this.blend + dt / 1.1);
     const k = smooth(0, 1, this.blend), c = this.camera, { from, to } = this;
@@ -228,11 +230,56 @@ export class View {
     if (this.shake > 0 && !calm) { this.shake = Math.max(0, this.shake - dt * 1.8); const a = this.shake * 0.9; c.position.x += rand(-a, a); c.position.y += rand(-a, a); }
     const d = from.dist + (to.dist - from.dist) * k;
     this.scene.fog.near = d + 32; this.scene.fog.far = d + 165;
-    c.aspect = this.aspect; c.updateProjectionMatrix(); c.updateMatrixWorld();
+    c.aspect = this.aspect; c.setViewOffset(this.width, this.height, this.panX, this.panY, this.width / this.zoom, this.height / this.zoom); c.updateMatrixWorld();
   }
   project(p, lift = 0) {
     v1.set(p.x, p.y + lift, p.z).project(this.camera);
     return { x: (v1.x * 0.5 + 0.5) * this.width, y: (-v1.y * 0.5 + 0.5) * this.height };
+  }
+  // 건물의 바닥 위치와 높이
+  anchor(b) {
+    if (b.kind === 'gate') return { x: 0, y: SUMMIT, z: GATE_Z + 2, h: 6 };
+    return { ...b.pos, h: b.kind === 'wall' ? 3.6 : 7.6 + b.level * 0.7 };
+  }
+  // 누른 곳에 서 있는 건물
+  pickBuilding(sx, sy, slack = 8) {
+    let best = null, bd = Infinity;
+    for (const b of [...this.game.towers, ...this.game.walls, this.game.gate]) {
+      const a = this.anchor(b), lo = this.project(a), hi = this.project(a, a.h);
+      const len = Math.max(12, Math.hypot(hi.x - lo.x, hi.y - lo.y)), k = Math.max(0, Math.min(1, ((sx - lo.x) * (hi.x - lo.x) + (sy - lo.y) * (hi.y - lo.y)) / len ** 2));
+      const d = Math.hypot(lo.x + (hi.x - lo.x) * k - sx, lo.y + (hi.y - lo.y) * k - sy), r = len * (b.kind === 'tower' ? 0.3 : 0.6) + slack;
+      if (d < r && d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+  // 놓기 전 미리보기. site가 없으면 숨긴다.
+  showGhost(what, site) {
+    if (this.ghost && this.ghost.what !== what) { this.scene.remove(this.ghost.obj); this.ghost = null; }
+    if (!what) return;
+    if (!this.ghost) {
+      const obj = what === 'wall' ? K.makeWall(0) : K.makeTower(what, 0);
+      obj.traverse((o) => { if (o.isMesh) { o.material = this.ghostMat; o.castShadow = false; } });
+      this.scene.add(obj); this.ghost = { what, obj };
+    }
+    const o = this.ghost.obj; o.visible = !!site;
+    if (!site) { this.showRange(null); return; }
+    o.position.set(site.pos.x, site.pos.y, site.pos.z);
+    if (what === 'wall') o.rotation.y = Math.atan2(site.pos.tx, site.pos.tz);
+    this.ghostMat.color.set(site.why ? '#ff6a55' : '#ffffff'); this.ghostMat.emissive.set(site.why ? '#7a0f0f' : '#3a3a1a');
+    this.showRange(what === 'wall' ? null : site.pos, what === 'wall' ? 0 : TOWERS[what].levels[0].range, site.why);
+  }
+  clearNature(p, r) {
+    for (const n of this.nature) if (!n.gone && Math.hypot(n.x - p.x, n.z - p.z) < r) { n.gone = new THREE.Matrix4(); n.m.getMatrixAt(n.k, n.gone); n.m.setMatrixAt(n.k, ZERO); n.m.instanceMatrix.needsUpdate = true; }
+  }
+  // ── 확대와 이동 (화면을 잘라 보는 방식이라 조준 계산은 그대로 맞는다) ──
+  zoomAt(sx, sy, factor) {
+    const z = Math.max(1, Math.min(3, this.zoom * factor)), k = 1 / this.zoom - 1 / z;
+    this.panX += sx * k; this.panY += sy * k; this.zoom = z; this.clampPan();
+  }
+  panBy(dx, dy) { this.panX -= dx / this.zoom; this.panY -= dy / this.zoom; this.clampPan(); }
+  clampPan() {
+    const f = 1 - 1 / this.zoom;
+    this.panX = Math.max(0, Math.min(this.width * f, this.panX)); this.panY = Math.max(0, Math.min(this.height * f, this.panY));
   }
   // 화면 좌표 → 조준점. 고블린 근처를 가리키면 그 고블린을 잡는다.
   pick(sx, sy, snap = 30) {
@@ -244,9 +291,9 @@ export class View {
     }
     if (best) return { goblin: best, x: best.pos.x, y: best.pos.y, z: best.pos.z };
     const o = this.camera.position, d = v2.set((sx / this.width) * 2 - 1, 1 - (sy / this.height) * 2, 0.5).unproject(this.camera).sub(o).normalize();
-    for (let t = 20; t < 420; t += 0.6) {
+    for (let t = 20; t < 560; t += 0.6) {
       const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
-      if (Math.abs(x) < 78 && z > -44 && z < 90 && y <= heightAt(x, z)) return { goblin: null, x, y: heightAt(x, z), z };
+      if (Math.abs(x) < 92 && z > -44 && z < 108 && y <= heightAt(x, z)) return { goblin: null, x, y: heightAt(x, z), z };
     }
     return null;
   }
@@ -275,7 +322,10 @@ export class View {
     } else if (e.type === 'broken') {
       const p = e.target.kind === 'gate' ? { x: 0, y: SUMMIT + 2, z: GATE_Z + 2 } : at(e.target.pos, 1);
       this.burst(p, 60, ['#8a5a34', '#5b3820', '#a89d94'], { speed: 9, size: 0.75, life: 1.1, up: 12 }); this.shake = 1.1;
+    } else if (e.type === 'sold') {
+      this.burst(at(e.target.pos, 2), 30, ['#8a5a34', '#b3a698', '#cda873'], { speed: 6, size: 0.6, life: 0.9, up: 7 });
     } else if (e.type === 'build' || e.type === 'repair') {
+      if (e.target.kind === 'tower') this.clearNature(e.target.pos, 3.4);
       const p = e.target.kind === 'gate' ? { x: 0, y: SUMMIT + 1, z: GATE_Z + 3 } : at(e.target.pos, 1.4);
       this.burst(p, 20, ['#fff3d6', '#ffc93c', '#cda873'], { speed: 5, size: 0.42, up: 8 });
       this.pop = { target: e.target, t: 0 };
@@ -304,13 +354,14 @@ export class View {
         c.obj.visible = b.hp > 0;
       }
     }
-    g.towers.forEach((t, i) => {
-      const cur = this.towers.get(t), key = t.type ? t.type + t.level : '';
-      if ((cur?.key || '') !== key) {
-        if (cur) { this.scene.remove(cur.obj); cur.obj.traverse((o) => o.geometry?.dispose()); this.towers.delete(t); }
-        if (key) { const obj = K.makeTower(t.type, t.level); obj.position.set(t.pos.x, t.pos.y, t.pos.z); obj.userData.head.rotation.y = 0.4; this.scene.add(obj); this.towers.set(t, { obj, key }); }
+    for (const [b, c] of this.barriers) if (b.kind === 'wall' && !g.walls.includes(b)) { this.scene.remove(c.obj); c.obj.geometry.dispose(); this.barriers.delete(b); }
+    for (const [t, c] of this.towers) if (!g.towers.includes(t)) { this.scene.remove(c.obj); c.obj.traverse((o) => o.geometry?.dispose()); this.towers.delete(t); }
+    g.towers.forEach((t) => {
+      const cur = this.towers.get(t), key = t.type + t.level;
+      if (cur?.key !== key) {
+        if (cur) { this.scene.remove(cur.obj); cur.obj.traverse((o) => o.geometry?.dispose()); }
+        { const obj = K.makeTower(t.type, t.level); obj.position.set(t.pos.x, t.pos.y, t.pos.z); obj.userData.head.rotation.y = 0.4; this.scene.add(obj); this.towers.set(t, { obj, key }); }
       }
-      this.pads[i].visible = !t.type;
     });
     if (this.pop) {
       const o = (this.towers.get(this.pop.target) || this.barriers.get(this.pop.target))?.obj;
@@ -321,16 +372,18 @@ export class View {
     }
   }
   // 지형을 따라 휘는 사거리 원
-  showRange(pos, r) {
+  showRange(pos, r, bad) {
     this.range.visible = !!pos;
     if (!pos) return;
+    this.range.material.color.set(bad ? '#ff6a55' : '#fff3d6');
     const p = [], idx = [], n = 80;
     for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2; for (const k of [r - 0.4, r]) { const x = pos.x + Math.cos(a) * k, z = pos.z + Math.sin(a) * k; p.push(x, heightAt(x, z) + 0.45, z); } if (i < n) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); } }
     this.range.geometry.dispose();
     const g = (this.range.geometry = new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx);
   }
-  showReticle(p, r = 1) {
+  showReticle(p, r = 1, color = '#d2293a') {
+    this.reticle.material.color.set(color);
     this.reticle.visible = !!p;
     if (p) { this.reticle.position.set(p.x, p.y + 0.35, p.z); this.reticle.scale.setScalar(r); }
   }
@@ -370,6 +423,13 @@ export class View {
         this.barFill.setMatrixAt(bars, m4.compose(v1.set(g.pos.x, y, g.pos.z).addScaledVector(right, -W / 2), quat, s1.set(W * k, H, 1)));
         this.barFill.setColorAt(bars++, c1.set(g.burn > 0 ? '#ff9a2e' : '#f0483e'));
       }
+    }
+    for (const b of [...this.game.walls, this.game.gate]) {
+      if (b.hp >= b.max || b.hp <= 0 || bars >= 90) continue;
+      const p = this.anchor(b), W = 5, H = 0.55;
+      this.barBack.setMatrixAt(bars, m4.compose(v1.set(p.x, p.y + p.h + 0.8, p.z), quat, s1.set(W + 0.24, H + 0.24, 1)));
+      this.barFill.setMatrixAt(bars, m4.compose(v1.set(p.x, p.y + p.h + 0.8, p.z).addScaledVector(right, -W / 2), quat, s1.set((W * b.hp) / b.max, H, 1)));
+      this.barFill.setColorAt(bars++, c1.set('#7cc4d1'));
     }
     for (const m of [this.barBack, this.barFill]) { m.count = bars; m.instanceMatrix.needsUpdate = true; }
     this.barFill.instanceColor.needsUpdate = true;
@@ -422,7 +482,12 @@ export class View {
     for (const c of this.clouds) { c.position.x += dt * 1.4; if (c.position.x > 190) c.position.x = -190; }
     if ((this.fireTimer += dt) > 0.07) { this.fireTimer = 0; for (const f of this.fires) this.burst(f, 1, ['#ff7a1a', '#ffc93c', '#ff5533'], { speed: 0.5, up: 4.5, gravity: -2, size: 0.65, life: 0.7 }); }
     if (!calm && (this.leafTimer += dt) > 0.25) { this.leafTimer = 0; this.bits.push({ x: rand(-55, 30), y: rand(20, 45), z: rand(-10, 45), vx: rand(3, 6), vy: -1, vz: rand(-1, 1), life: 7, max: 7, size: 0.38, color: ['#d9602b', '#e58a2e', '#c23f2c'][Math.floor(rand(0, 3))], gravity: 0.35, spin: 3 }); }
-    this.pads.forEach((p, i) => (p.material.opacity = 0.55 + Math.sin(t * 2.4 + i) * 0.25));
+    // 공세 사이에만, 살 수 있는 강화가 있는 건물 위에 표시
+    const g = this.game, ups = g.phase !== 'ready' ? [] : [...g.towers, ...g.walls, g.gate].filter((b) => { const n = b.kind === 'tower' ? g.nextTower(b) : g.tiers(b)[b.level + 1]; return n && n.cost <= g.gold; });
+    this.hints.forEach((m, i) => {
+      const b = ups[i]; m.visible = !!b;
+      if (b) { const p = this.anchor(b); m.position.set(p.x, p.y + p.h + 1.6 + Math.sin(t * 2.6 + i) * 0.3, p.z); m.rotation.y = t * 1.6; }
+    });
     for (const o of [this.hero, ...[...this.towers.values()].map((x) => x.obj.userData.head)]) { const k = (o.userData.kick = Math.max(0, (o.userData.kick || 0) - dt * 6)); o.rotation.x = -k * 0.18; }
   }
   reset(game) {
@@ -431,6 +496,7 @@ export class View {
     for (const d of this.dying) this.scene.remove(d.o);
     for (const b of [...this.barriers.values(), ...this.towers.values()]) this.scene.remove(b.obj);
     this.meshes.clear(); this.barriers.clear(); this.towers.clear(); this.dying = []; this.stuck = []; this.bits = []; this.pop = null;
-    this.showRange(null); this.showReticle(null);
+    this.showRange(null); this.showReticle(null); this.showGhost(null);
+    for (const n of this.nature) if (n.gone) { n.m.setMatrixAt(n.k, n.gone); n.gone = null; n.m.instanceMatrix.needsUpdate = true; }
   }
 }

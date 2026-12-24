@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>고블린 디펜스</title>
-<meta name="claude:search" content="고블린 디펜스: 산꼭대기 성을 지키는 3D 타워 디펜스 웹게임 파일럿. 구불구불한 산길을 올라오는 고블린을 직접 조준한 화살로 막고, 궁수탑과 쇠뇌탑, 방벽, 성문을 짓고 업그레이드한다. 노을 진 가을 산의 로우폴리 화면. Goblin tower defense game, archery, three.js.">
+<meta name="claude:search" content="고블린 디펜스: 산꼭대기 성을 지키는 3D 타워 디펜스 웹게임 파일럿. 구불구불한 산길을 올라오는 고블린을 직접 조준한 화살로 막고, 산비탈과 길 위 원하는 곳에 궁수탑, 쇠뇌탑, 방벽을 짓고 업그레이드한다. 노을 진 가을 산의 로우폴리 화면. Goblin tower defense game, archery, three.js.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
@@ -11,7 +11,6 @@
 </head>
 <body class="intro">
 <canvas id="scene" aria-label="산길을 올라오는 고블린과 산꼭대기의 성"></canvas>
-<div id="badges"></div>
 <div id="floats" aria-hidden="true"></div>
 
 <header id="top">
@@ -32,8 +31,9 @@
 
 <footer id="dock">
   <div id="next"></div>
-  <div id="upgrades"></div>
-  <button id="btnRain"><i class="fill"></i><strong>화살비</strong><small id="rainText">준비됨</small></button>
+  <div id="builds" class="shelf" role="group" aria-label="짓기"></div>
+  <div id="upgrades" class="shelf" role="group" aria-label="화살 업그레이드"></div>
+  <button id="btnRain"><i class="fill"></i><img id="rainIcon" alt="" draggable="false"><strong>화살비</strong><small id="rainText">준비됨</small></button>
   <button id="btnWave"><strong>공세 시작</strong><small>스페이스</small></button>
 </footer>
 
@@ -43,7 +43,9 @@
   <button id="btnPlay" class="big" disabled>불러오는 중</button>
   <ul>
     <li><b>누르고 있기</b> 그 자리로 화살을 쏩니다</li>
-    <li><b>+ 표시</b> 탑과 방벽을 짓습니다</li>
+    <li><b>짓기</b> 탑은 산비탈 어디든, 방벽은 길 위 어디든</li>
+    <li><b>세운 건물 누르기</b> 강화하거나 수리합니다</li>
+    <li><b>휠, 두 손가락</b> 확대하고, 오른쪽 버튼으로 끌어 옮깁니다</li>
     <li><b>화살비</b> 버튼을 누른 뒤 떨어뜨릴 곳을 누릅니다</li>
   </ul>
 </section>
