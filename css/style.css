@@ -95,6 +95,8 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
 .screen p { font-size: 18px; max-width: 25em; margin: 18px 0 22px; word-break: keep-all; }
 .big { background: var(--red); font: 400 25px/1 var(--head); padding: 16px 38px; border-radius: 10px; }
 .big.alt { background: #28586a; }
+/* claude.ai에서 열었을 때만 나타나는 공유 버튼. 게임 중에는 가리지 않도록 첫 화면에만 둔다 */
+claude-share { --claude-color: var(--text); --claude-background: #2c1a2699; --claude-radius: 8px; --claude-height: 44px; margin-top: 14px; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .screen ul { list-style: none; margin: 26px 0 0; padding: 0; color: var(--dim); }
 .screen li { margin: 5px 0; word-break: keep-all; }
