@@ -78,12 +78,11 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
 .shelf .cost { grid-column: 2; grid-row: 2; align-self: start; }
 .shelf button:hover:not(:disabled) img, .shelf .on img { transform: translateY(-4px) scale(1.1); }
 .shelf .on { background: #2a171099; }
-#btnRain, #btnWave { position: relative; border-radius: 0; height: 66px; padding: 7px 8px 12px; line-height: 1.2; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 9px), 0 100%); }
-#btnRain { width: 78px; background: linear-gradient(#ffc93c 0 4px, #0000 4px), #2f5d73; overflow: hidden; }
-#btnRain img { display: none; }
-#btnRain strong, #btnRain small { position: relative; color: var(--text); }
-#btnRain .fill { position: absolute; inset: 0; background: #16252ecc; transform: scaleY(0); transform-origin: top; }
-#btnRain.armed { background: linear-gradient(#ffc93c 0 4px, #0000 4px), #d2691f; }
+#btnRoll, #btnWave { position: relative; border-radius: 0; height: 66px; padding: 7px 8px 12px; line-height: 1.2; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 9px), 0 100%); }
+#btnRoll { width: 78px; background: linear-gradient(#ffc93c 0 4px, #0000 4px), #2f5d73; overflow: hidden; }
+#btnRoll strong, #btnRoll small { position: relative; color: var(--text); }
+#btnRoll .fill { position: absolute; inset: 0; background: #16252ecc; transform: scaleY(0); transform-origin: top; }
+#btnRoll.armed { background: linear-gradient(#ffc93c 0 4px, #0000 4px), #d2691f; }
 #btnWave { width: 118px; background: linear-gradient(#ffc93c 0 4px, #0000 4px), linear-gradient(90deg, #a81d2b, #d2293a 30%, #b9202f 62%, #d2293a); }
 #btnWave strong { font: 400 18px/1.2 var(--head); }
 #btnWave small { color: #ffdcd4; }
@@ -110,7 +109,7 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
   .shelf strong { display: none !important; }
   .shelf img { width: 44px; height: 44px; margin: -9px 0 -2px; }
   .shelf .cost { font-size: 14px; gap: 3px; align-self: center; } .shelf .cost::before { width: 8px; height: 8px; }
-  #btnRain, #btnWave { flex: none; }
+  #btnRoll, #btnWave { flex: none; }
   body:has(#toast.on) #next { visibility: hidden; } /* 알림과 같은 자리를 쓴다 */
 }
 @media (max-width: 600px) {
@@ -127,8 +126,8 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
   .shelf { order: 9; flex: 1 0 100%; } .shelf img { width: 40px; height: 40px; }
   #next { position: static; margin-right: auto; max-width: calc(100% - 146px); font-size: 13px; padding: 5px 12px; }
   #toast { bottom: calc(150px + var(--b)); } body:has(#toast.on) #next { visibility: visible; }
-  #btnRain { width: 58px; padding-inline: 0; } #btnWave { width: 78px; padding-inline: 1px; }
-  #dock #btnRain strong { font-size: 14px; } #dock #btnRain small, #dock #btnWave small { font-size: 12px; letter-spacing: -.04em; }
+  #btnRoll { width: 58px; padding-inline: 0; } #btnWave { width: 78px; padding-inline: 1px; }
+  #dock #btnRoll strong { font-size: 14px; } #dock #btnRoll small, #dock #btnWave small { font-size: 12px; letter-spacing: -.04em; }
   #btnWave strong { font-size: 15px; white-space: normal !important; word-break: keep-all; } #btnWave:not(:disabled):not(.auto) small { display: none; } #btnWave.auto strong { font-size: 13px; line-height: 1.1; }
   .screen { background: linear-gradient(#2c1a26d9, #2c1a2690 60%, #2c1a26d0); }
 }

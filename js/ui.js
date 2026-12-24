@@ -21,7 +21,6 @@ export class UI {
       $('builds').append(b);
       return { id, b, cost: b.children[2] };
     });
-    $('rainIcon').src = this.icons.rain;
     this.floats = Array.from({ length: 16 }, () => { const b = document.createElement('b'); $('floats').append(b); return { el: b, t: 9 }; });
   }
   reset(game) { this.game = game; this.close(); for (const f of this.floats) f.t = 9; }
@@ -101,10 +100,10 @@ export class UI {
       const c = g.placeCost(id);
       text(cost, coin(c)); toggle(b, 'poor', c > g.gold); toggle(b, 'on', building === id);
     }
-    const rain = $('btnRain'), k = g.rainCooldown / C.RAIN.cooldown;
-    rain.firstElementChild.style.transform = `scaleY(${k})`;
-    toggle(rain, 'armed', armed); rain.disabled = k > 0;
-    text($('rainText'), armed ? '위치 선택' : k > 0 ? `${Math.ceil(g.rainCooldown)}초` : '준비됨');
+    const roll = $('btnRoll'), k = g.rollCooldown / C.ROLL.cooldown;
+    roll.firstElementChild.style.transform = `scaleY(${k})`;
+    toggle(roll, 'armed', armed); roll.disabled = k > 0;
+    text($('rollText'), armed ? '길을 선택' : k > 0 ? `${Math.ceil(g.rollCooldown)}초` : '준비됨');
     const ready = g.phase === 'ready', left = g.goblins.length + g.queue.length;
     $('btnWave').disabled = !ready; toggle($('btnWave'), 'auto', auto > 0);
     text($('btnWave').children[0], ready ? `공세 ${g.wave + 1} 시작` : '전투 중');

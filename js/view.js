@@ -1,7 +1,7 @@
 // three.js 렌더링. Game의 상태를 읽기만 한다.
 import * as THREE from 'three';
-import { baseRange, CHAPTERS, chapterOf } from './config.js';
-import { heightAt, noise, smooth, SUMMIT, GATE_Z } from './terrain.js';
+import { baseRange, CHAPTERS, chapterOf, ROLL } from './config.js';
+import { heightAt, noise, pathAt, smooth, SUMMIT, GATE_Z } from './terrain.js';
 import { HERO_POS } from './game.js';
 import * as K from './models.js';
 import { Scenery } from './scenery.js';
@@ -271,6 +271,8 @@ export class View {
       for (const o of e.targets.slice(0, 6)) this.burst(at(o.pos, o.def.size * 1.6), 2, ['#8dff9a', '#d8ffe0'], { speed: 1.2, size: 0.32, life: 0.6, up: 5, gravity: -3 });
     } else if (e.type === 'boom') {
       this.burst(at(e.pos, 1), 46, ['#ff7a1a', '#ffc93c', '#5a4650', '#fff3d6'], { speed: 11, size: 0.8, life: 0.75, up: 11 }); this.shake = Math.max(this.shake, 0.6);
+    } else if (e.type === 'crumble') {
+      this.burst(at(e.pos, 1.5), 40, ['#8f847c', '#a89a8c', '#776c68', '#c79c6a'], { speed: 9, size: 0.85, life: 0.9, up: 11 }); this.shake = Math.max(this.shake, 0.4);
     } else if (e.type === 'splash') {
       if (e.kind === 'rock') { this.burst(at(e.pos, 0.6), 26, ['#9a8f98', '#cda873', '#8c7468'], { speed: e.radius * 2.2, size: 0.55, life: 0.7, up: 10 }); this.shake = Math.max(this.shake, 0.12); }
       else this.burst(at(e.pos, 1), 9, ['#bfeaf7', '#ffffff', '#86e0fb'], { speed: 4, size: 0.36, life: 0.55, up: 5, gravity: 8 });
@@ -361,6 +363,32 @@ export class View {
     const g = (this.range.geometry = new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx);
   }
+  // 바위가 굴러갈 길을 띠로 보여 준다. 아래로 갈수록 옅어진다
+  showRun(s) {
+    if (!this.run) {
+      const g = new THREE.BufferGeometry(), idx = []; for (let i = 0; i < 80; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(81 * 6), 3)); g.setIndex(idx);
+      g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: 81 }, (_, i) => [0, 1].flatMap(() => [1, 0.1, 0.03, 0.7 * (1 - i / 95)])).flat(), 4));
+      this.run = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false })); this.run.frustumCulled = false; this.run.renderOrder = 5; this.scene.add(this.run);
+    }
+    this.run.visible = s !== null;
+    if (s === null || Math.abs(s - (this.runAt ?? -9)) < 0.3) return;
+    this.runAt = s; const p = this.run.geometry.attributes.position;
+    for (let i = 0; i <= 80; i++) { const at = Math.max(0, s - (i / 80) * ROLL.length); for (const k of [0, 1]) { const a = pathAt(at, k ? 1.9 : -1.9); p.setXYZ(i * 2 + k, a.x, a.y + 0.45, a.z); } }
+    p.needsUpdate = true;
+  }
+  drawBoulders(dt) {
+    this.boulders ??= new Map();
+    for (const b of this.game.boulders) {
+      let o = this.boulders.get(b);
+      if (!o) { o = K.mesh([[K.ball(ROLL.radius, 1), '#6a5f66'], [K.ball(ROLL.radius * 0.72, 0), '#877a7c', [0.95, 0.8, 0.7]], [K.ball(ROLL.radius * 0.66, 0), '#6f7f3c', [-1.1, 0.7, 0.8]]]); this.scene.add(o); this.boulders.set(b, o); }
+      const p = b.pos; o.position.set(p.x, p.y + ROLL.radius * 0.9 + Math.abs(Math.sin(b.s * 0.32)) * 0.5, p.z);
+      o.rotateOnWorldAxis(v1.set(-p.tz, 0, p.tx).normalize(), (b.speed * dt) / ROLL.radius);
+      if (dt && Math.random() < dt * 45) this.burst({ x: p.x, y: p.y + 0.4, z: p.z }, 2, ['#c79c6a', '#a5774b', '#8f847c'], { speed: 3.5, size: 0.6, life: 0.6, up: 5 });
+      this.shake = Math.max(this.shake, 0.1);
+    }
+    for (const [b, o] of this.boulders) if (!this.game.boulders.includes(b)) { this.scene.remove(o); o.geometry.dispose(); this.boulders.delete(b); }
+  }
   showReticle(p, r = 1, color = '#d2293a') {
     this.reticle.material.color.set(color);
     this.reticle.visible = !!p;
@@ -387,6 +415,7 @@ export class View {
     this.syncBuildings(dt);
     this.drawGoblins(simDt);
     this.drawArrows(simDt);
+    this.drawBoulders(simDt);
     this.drawBits(simDt || dt * 0.5);
     this.ambient(dt, t);
     this.renderer.render(this.scene, this.camera);
@@ -514,7 +543,7 @@ export class View {
     for (const d of this.dying) this.scene.remove(d.o);
     for (const b of [...this.barriers.values(), ...this.towers.values()]) this.scene.remove(b.obj);
     this.meshes.clear(); this.barriers.clear(); this.towers.clear(); this.dying = []; this.stuck = []; this.bits = []; this.zaps = []; this.pop = null;
-    this.showRange(null); this.showReticle(null); this.showGhost(null);
+    this.showRange(null); this.showReticle(null); this.showGhost(null); this.showRun(null);
     this.scenery.restore();
   }
 }

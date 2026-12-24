@@ -282,7 +282,6 @@ export function renderIcons(size = 160) {
     pierce: [mesh([...shaft(0.1, -0.2, 0.7, 1.4), [box(0.5, 1.9, 1.2), '#8a5a34', [-0.35, 0.25, 0], [0, 0, 0.7 - Math.PI / 2]]]), 0, 4.4],
     repair: [mesh([[cyl(0.16, 0.16, 2.8, 6), '#c79763', [0.1, -0.3, 0], [0, 0, 0.7]], [box(1.9, 0.85, 0.85), '#8b93a3', [-0.85, 0.85, 0], [0, 0, 0.7]]]), 0, 4.2],
     wall1: [makeWall(1), 1.5, 7.4], ...Object.fromEntries([2, 3, 4].map((l) => ['wall' + l, [makeWall(l), 1.5, 7.4]])), ...Object.fromEntries([1, 2, 3, 4, 5].map((l) => ['gate' + l, [makeGate(l), 2.8, 7]])),
-    rain: [mesh([-1.3, -0.45, 0.45, 1.3].flatMap((x, i) => shaft(x, (i % 2) * 0.9 - 0.4, Math.PI - 0.25))), 0, 5],
   };
   const standing = /^(archer|ballista|catapult|frost|cauldron|storm|banner|wall|gate)/; // 비스듬히 내려다보고 그릴 것
   const out = {};

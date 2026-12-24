@@ -10,7 +10,7 @@ const BOTS = {
   '활만 쏨 (구매 없음)': { aim: 0.8, shop: false },
   '짓기만 함 (활 안 쏨)': { aim: 0, shop: true },
   '서툰 플레이': { aim: 0.45, shop: true },
-  '능숙한 플레이': { aim: 0.85, shop: true, rain: true },
+  '능숙한 플레이': { aim: 0.85, shop: true, roll: true },
 };
 
 // 위쪽 굽이 사이부터 채워 내려온다
@@ -60,7 +60,7 @@ function play(bot) {
       for (const o of g.goblins) front = Math.max(front, o.s / GATE_S);
       const lead = g.goblins.reduce((m, x) => (!m || x.s > m.s ? x : m), null);
       g.hero.aim = lead && Math.random() < bot.aim ? { goblin: lead, ...lead.pos } : null;
-      if (bot.rain && lead && g.near(lead.pos, 5).length >= 5) g.castRain(lead.pos);
+      if (bot.roll && lead && g.goblins.filter((o) => lead.s - o.s < 90).length >= 8) g.roll(lead.pos);
     }
     g.update(dt);
     g.events.length = 0;
@@ -87,6 +87,15 @@ if (!isMainThread) { parentPort.postMessage(play(Object.values(BOTS)[workerData]
     for (let i = 0; i < 60 * 8; i++) h.update(1 / 60);
     assert(foe.hp < 1e4, `${type}이 피해를 준다`); assert(t.up);
     if (type === 'frost') assert(foe.slow > 0 || foe.pace < 1, '서리탑은 느리게 한다');
+  }
+  { // 바위: 길을 따라 내려가며 치고 밀어낸다. 공세가 뒤로 가도 같은 비율로 아프다
+    for (const wave of [3, 90]) {
+      const h = new Game(); h.wave = wave;
+      const near = h.spawn('grunt', 200), far = h.spawn('grunt', 40), boss = h.spawn('king', 180); for (const o of h.goblins) o.speed = 0;
+      assert(h.roll(near.pos) && !h.roll(near.pos), '다시 굴리려면 기다려야 한다');
+      for (let i = 0; i < 60 * 8; i++) h.update(1 / 60);
+      assert(Math.abs(near.hp / near.max - 0.7) < 0.02 && near.s < 190, '맞은 고블린'); assert(Math.abs(boss.hp / boss.max - 0.9) < 0.02 && boss.s < 176, '보스는 덜'); assert.equal(far.hp, far.max); assert.equal(h.boulders.length, 0);
+    }
   }
   const [a, b] = g.towers; g.upgrade(a, 'damage'); assert(g.stat(a, 'damage') > g.stat(b, 'damage'), '강화는 그 탑에만 적용된다');
   const gold = g.gold; g.sellTower(g.towers[0]); assert(g.gold > gold && g.towers.length === SITES.length - 1);

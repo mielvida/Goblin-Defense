@@ -30,7 +30,7 @@ try {
 
 // ── 조작 ──
 const playing = () => started && !paused && !game.over;
-function toggleRain() { if (playing() && game.rainCooldown <= 0) { setBuilding(null); armed = !armed; } }
+function toggleRoll() { if (playing() && game.rollCooldown <= 0) { setBuilding(null); armed = !armed; } }
 function setBuilding(what) { building = what; view.showGhost(what, null); if (what) { armed = false; ui.close(); } }
 function chooseBuild(what) {
   if (!playing()) return;
@@ -80,7 +80,7 @@ $('btnPause').onclick = () => setPaused(!paused);
 $('btnSpeed').onclick = () => setSpeed(speed === 1 ? 2 : speed === 2 ? 3 : 1);
 $('btnSound').onclick = nextSound;
 $('btnWave').onclick = () => { if (playing()) game.startWave(); };
-$('btnRain').onclick = toggleRain;
+$('btnRoll').onclick = toggleRoll;
 ui.onBuild = chooseBuild;
 $('btnPlay').onclick = () => start();
 $('btnRetry').onclick = retry;
@@ -109,7 +109,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button === 1 || e.button === 2) { drag = { x: e.clientX, y: e.clientY, moved: 0 }; return; }
   if (!playing()) return;
   if (building) { placing = true; return; }
-  if (armed) { const p = view.pick(pointer.x, pointer.y, 0); if (p && game.castRain(p)) armed = false; return; }
+  if (armed) { const p = view.pick(pointer.x, pointer.y, 0); if (p && game.roll(p)) armed = false; return; }
   const hadPanel = !!ui.selected;
   ui.close();
   if (!view.pick(pointer.x, pointer.y, pointer.touch ? 26 : 18)?.goblin) {
@@ -151,7 +151,7 @@ addEventListener('keydown', (e) => {
   if (!started) return;
   const k = e.code;
   if (k === 'Space') { if (e.target.closest?.('button')) return; e.preventDefault(); if (playing()) game.startWave(); }
-  else if (k === 'KeyQ') toggleRain();
+  else if (k === 'KeyQ') toggleRoll();
   else if (k === 'KeyP') setPaused(!paused);
   else if (k === 'KeyA') $('btnAuto').click();
   else if (k === 'KeyM') nextSound();
@@ -167,6 +167,8 @@ function handle(e) {
   switch (e.type) {
     case 'shoot': audio.play(e.kind, e.kind === 'cauldron' ? 0.7 : 0.06); break;
     case 'splash': if (e.kind === 'rock') audio.play('crash', 0.1); break;
+    case 'roll': audio.play('roll'); break;
+    case 'crumble': audio.play('crash'); break;
     case 'hit': audio.play(e.blocked ? 'blocked' : 'hit', 0.05); break;
     case 'die': audio.play('die', 0.08); if (e.gold) ui.float(e.goblin.pos, `+${e.gold}`); break;
     case 'boom': case 'broken': audio.play('boom', 0.1); if (e.type === 'broken' && e.target.kind === 'wall') ui.toast('방벽이 무너졌습니다'); break;
@@ -215,8 +217,9 @@ function tick(now) {
   canvas.style.cursor = hover ? 'pointer' : '';
   if (building) view.showGhost(building, pointer && (!pointer.touch || placing) ? buildSite() : null);
   if (hover || ui.selected) { const a = view.anchor(hover || ui.selected); view.showReticle({ x: a.x, y: a.y, z: a.z }, (hover || ui.selected).kind === 'hero' ? 1.4 : 2.9, '#ffc93c'); }
-  const show = aim && !paused && !building && (armed || holding || !pointer.touch);
-  if (!hover && !(ui.selected && !show)) view.showReticle(show ? aim : null, armed ? 5.4 : aim?.goblin ? 1.2 * aim.goblin.def.size : 1);
+  view.showRun(armed && aim && !paused ? game.rollFrom(aim) : null);
+  const show = aim && !armed && !paused && !building && (holding || !pointer.touch);
+  if (!hover && !(ui.selected && !show)) view.showReticle(show ? aim : null, aim?.goblin ? 1.2 * aim.goblin.def.size : 1);
   // 게임이 끝난 뒤에도 남은 효과는 마저 재생한다
   view.render(dt, game.over ? dt : sim, clock, !started);
   ui.update(sim || (game.over ? dt : 0), { armed, building, auto: auto && game.wave > 0 ? autoLeft : 0 });

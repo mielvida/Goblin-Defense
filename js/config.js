@@ -159,7 +159,8 @@ export const GATES = [
 export const REPAIR_COST_PER_HP = 0.12;
 export const SELL_RATE = 0.6;
 
-export const RAIN = { cooldown: 26, radius: 5.5, arrows: 26, duration: 1.4, damage: 16, splash: 1.8 };
+// 바위 굴리기: 누른 곳부터 길을 따라 length만큼 굴러 내려간다. 피해는 최대 체력의 비율이라 뒤로 가도 약해지지 않는다.
+export const ROLL = { cooldown: 30, length: 130, radius: 3.1, from: 16, to: 44, share: 0.3, bossShare: 0.1, push: 14, bossPush: 5, stun: 0.7 };
 
 // 건설 규칙: 탑은 길과 다른 탑에서 떨어진 산비탈 어디든, 방벽은 길 위 어디든
 export const BUILD = { pathGap: 3.9, towerGap: 4.3, wallGap: 14, wallFrom: 45, wallToGate: 9, maxWalls: 6, costGrowth: 0.12 };

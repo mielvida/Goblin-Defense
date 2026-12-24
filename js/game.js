@@ -19,11 +19,11 @@ export class Game {
     this.shots = 0;
     this.goblins = [];
     this.arrows = [];
-    this.rains = [];
+    this.boulders = [];
     this.queue = [];
     this.events = [];
     this.hero = { kind: 'hero', type: 'hero', up: blank('hero'), aim: null, cooldown: 0 };
-    this.rainCooldown = 0;
+    this.rollCooldown = 0;
     this.gate = { kind: 'gate', level: 0, hp: C.GATES[0].hp, max: C.GATES[0].hp, s: GATE_S };
     this.walls = [];
     this.towers = [];
@@ -216,16 +216,19 @@ export class Game {
       this.emit('splash', { pos: { x: center.x, y: center.y, z: center.z }, kind: a.kind, radius: a.splash });
       return;
     }
-    let hit = a.goblin && !a.goblin.dead ? [a.goblin] : this.near(a.to, a.kind === 'rain' ? C.RAIN.splash : 0.9).slice(0, a.kind === 'rain' ? 9 : 1);
+    let hit = a.goblin && !a.goblin.dead ? [a.goblin] : this.near(a.to, 0.9).slice(0, 1);
     if (a.pierce > 1 && hit.length) hit = [hit[0], ...this.near(hit[0].pos, 2.6).filter((g) => g !== hit[0])].slice(0, a.pierce);
     for (const g of hit) this.hurt(g, a.damage, { pure: a.kind === 'bolt', burn: a.burn });
     if (!hit.length) this.emit('miss', { arrow: a });
   }
-  castRain(p) {
-    if (this.rainCooldown > 0 || this.over) return false;
-    this.rainCooldown = C.RAIN.cooldown;
-    this.rains.push({ x: p.x, z: p.z, left: C.RAIN.arrows, timer: 0 });
-    this.emit('rain', { pos: p });
+  // p에서 가장 가까운 길 위에서 바위를 굴린다
+  rollFrom(p) { return Math.max(20, Math.min(GATE_S - 4, nearestOnPath(p.x, p.z).s)); }
+  roll(p) {
+    if (this.rollCooldown > 0 || this.over) return false;
+    this.rollCooldown = C.ROLL.cooldown;
+    const s = this.rollFrom(p);
+    this.boulders.push({ s, end: Math.max(0, s - C.ROLL.length), speed: C.ROLL.from, pos: pathAt(s), hit: new Set() });
+    this.emit('roll', { pos: pathAt(s) });
     return true;
   }
   fireHero(aim) {
@@ -248,7 +251,7 @@ export class Game {
   update(dt) {
     if (this.over) return;
     this.time += dt;
-    this.rainCooldown = Math.max(0, this.rainCooldown - dt);
+    this.rollCooldown = Math.max(0, this.rollCooldown - dt);
 
     if (this.phase === 'wave') {
       this.waveTime += dt;
@@ -261,7 +264,7 @@ export class Game {
       this.hero.cooldown = 1 / this.stat(this.hero, 'rate');
     }
     this.updateTowers(dt);
-    this.updateRain(dt);
+    this.updateBoulders(dt);
     this.updateArrows(dt);
     this.updateGoblins(dt);
     this.goblins = this.goblins.filter((g) => !g.dead);
@@ -315,18 +318,18 @@ export class Game {
       this.emit('shoot', { kind: t.type, tower: t, to: found[0].pos });
     }
   }
-  updateRain(dt) {
-    const R = C.RAIN;
-    for (const r of this.rains) {
-      r.timer -= dt;
-      while (r.timer <= 0 && r.left > 0) {
-        r.timer += R.duration / R.arrows; r.left--;
-        const a = rand(0, Math.PI * 2), d = Math.sqrt(Math.random()) * R.radius, x = r.x + Math.cos(a) * d, z = r.z + Math.sin(a) * d, y = heightAt(x, z);
-        this.arrows.push({ from: { x: x - 4, y: y + 30, z: z - 10 }, to: { x, y, z }, lift: 0, goblin: null, damage: R.damage * 1.2 ** this.hero.up.damage, kind: 'rain',
-          burn: this.stat(this.hero, 'fire'), pierce: 1, t: 0, life: 0.55, arc: 0 });
+  updateBoulders(dt) {
+    const R = C.ROLL;
+    for (const b of this.boulders) {
+      b.speed = Math.min(R.to, b.speed + 14 * dt); b.s -= b.speed * dt; b.pos = pathAt(Math.max(0, b.s));
+      for (const g of this.goblins) if (!g.dead && !b.hit.has(g) && Math.abs(g.s - b.s) < R.radius + g.def.radius) {
+        b.hit.add(g);
+        g.push = g.def.boss ? R.bossPush : R.push; g.stun = Math.max(g.stun, R.stun * (g.def.boss ? 0.5 : 1));
+        this.hurt(g, g.max * (g.def.boss ? R.bossShare : R.share), { pure: true });
       }
+      if (b.s <= b.end) { b.done = true; this.emit('crumble', { pos: b.pos }); }
     }
-    this.rains = this.rains.filter((r) => r.left > 0);
+    this.boulders = this.boulders.filter((b) => !b.done);
   }
   updateArrows(dt) {
     for (const a of this.arrows) {
@@ -348,6 +351,7 @@ export class Game {
         if (g.hp <= 0) { this.kill(g, g.def.gold); continue; }
       } else { g.burnDps = 0; g.melt = 0; }
       g.slow -= dt; g.stun -= dt;
+      if (g.push > 0) { const back = Math.min(g.push, 34 * dt); g.push -= back; g.s = Math.max(0, g.s - back); g.pos = pathAt(g.s, g.side); } // 바위에 밀려나는 중
       if (g.stun > 0) { g.state = 'stun'; continue; }
       const pace = g.slow > 0 ? 1 - g.slowPct / 100 : 1;
       g.pace = pace;

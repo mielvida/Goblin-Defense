@@ -34,6 +34,7 @@ const SOUNDS = {
   frost: () => { tone('sine', 1800, 2600, 0.12, 0.07); hiss(5200, 0.08, 0.1); },
   cauldron: () => hiss(700, 0.45, 0.16),
   storm: () => { hiss(4200, 0.16, 0.4, 'highpass'); tone('sawtooth', 900, 90, 0.14, 0.14); },
+  roll: () => { hiss(170, 1, 1.6, 'lowpass'); tone('sine', 62, 40, 3.2, 0.55); tone('triangle', 95, 50, 2.6, 0.25, 0.1); },
   hit: () => tone('triangle', 230, 90, 0.07, 0.25),
   blocked: () => tone('square', 1500, 900, 0.05, 0.07),
   die: () => { tone('sawtooth', 420, 120, 0.2, 0.1); tone('sine', 1100, 1500, 0.08, 0.09, 0.05); },
