@@ -9,77 +9,75 @@ const toggle = (el, c, on) => el.classList.toggle(c, !!on);
 export class UI {
   constructor(game, view) {
     this.game = game; this.view = view; this.selected = null;
-    const icons = renderIcons();
-    const item = (parent, id, name, title, act) => {
+    this.icons = renderIcons();
+    this.builds = [['archer', '궁수탑', '비탈에'], ['ballista', '쇠뇌탑', '비탈에'], ['wall', '방벽', '길 위에']].map(([id, name, where], i) => {
       const b = document.createElement('button');
-      b.innerHTML = '<img alt="" draggable="false"><strong></strong><small></small><span class="cost"></span>';
-      b.children[0].src = icons[id]; b.children[1].textContent = name; b.title = title; b.setAttribute('aria-label', title); b.onclick = act;
-      $(parent).append(b);
-      return { id, b, desc: b.children[2], cost: b.children[3] };
-    };
-    this.upgrades = Object.entries(C.UPGRADES).map(([key, u], i) => ({ key, u, ...item('upgrades', key, u.name, `${u.name} (${i + 1})`, () => this.game.upgrade(key)) }));
-    this.builds = [['archer', '궁수탑', '비탈에'], ['ballista', '쇠뇌탑', '비탈에'], ['wall', '방벽', '길 위에']]
-      .map(([id, name, where], i) => { const it = item('builds', id, name, `${name} (${i + 5})`, () => this.onBuild(id)); it.b.title += `, ${where}`; return it; });
-    $('rainIcon').src = icons.rain;
+      b.innerHTML = '<img alt="" draggable="false"><strong></strong><span class="cost"></span>';
+      b.children[0].src = this.icons[id]; b.children[1].textContent = name; b.title = `${name} (${i + 1}), ${where}`; b.onclick = () => this.onBuild(id);
+      $('builds').append(b);
+      return { id, b, cost: b.children[2] };
+    });
+    $('rainIcon').src = this.icons.rain;
     this.floats = Array.from({ length: 16 }, () => { const b = document.createElement('b'); $('floats').append(b); return { el: b, t: 9 }; });
   }
   reset(game) { this.game = game; this.close(); for (const f of this.floats) f.t = 9; }
 
   nameOf(t) {
-    return t.kind === 'tower' ? C.TOWERS[t.type].name : this.game.tiers(t)[t.level].name;
+    return t.kind === 'hero' ? '내 활' : t.kind === 'tower' ? C.TOWERS[t.type].name : this.game.tiers(t)[t.level].name;
   }
   open(target) { this.selected = target; this.key = ''; $('panel').hidden = false; this.drawPanel(); }
   close() { this.selected = null; $('panel').hidden = true; this.view.showRange(null); }
 
+  // 고른 건물을 가운데 두고 강화 팻말을 둘레에 펼친다
   drawPanel() {
     const t = this.selected, g = this.game, panel = $('panel');
     if (!t) return;
-    if (t.kind !== 'gate' && !(t.kind === 'wall' ? g.walls : g.towers).includes(t)) return this.close(); // 무너진 방벽
-    // 내용이 바뀔 때만 다시 그려 클릭과 포커스가 끊기지 않게 한다
-    const key = [t.type, t.level].join();
+    if ((t.kind === 'wall' && !g.walls.includes(t)) || (t.kind === 'tower' && !g.towers.includes(t))) return this.close();
+    const key = t.up ? 'up' : String(t.level);
     if (key !== this.key) {
-      const hadFocus = panel.contains(document.activeElement);
-      this.key = key; this.options = [];
-      const h = document.createElement('h3'), p = document.createElement('p'), x = document.createElement('button');
-      x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', '닫기'); x.onclick = () => this.close();
-      h.textContent = this.nameOf(t) + (t.type ? ` ${t.level + 1}단계` : ''); panel.setAttribute('aria-label', h.textContent);
-      panel.replaceChildren(h, p, x);
-      this.info = p;
-      const add = (label, desc, cost, act) => {
-        const b = document.createElement('button'); b.className = 'opt';
-        b.innerHTML = '<strong></strong><span class="cost"></span><small></small>';
-        b.children[0].textContent = label; b.children[2].textContent = desc;
-        b.onclick = act; panel.append(b); this.options.push({ b, cost });
+      const focus = [...panel.querySelectorAll('.sign')].indexOf(document.activeElement);
+      this.key = key; this.signs = [];
+      const title = document.createElement('h3'), foot = document.createElement('div');
+      title.textContent = this.nameOf(t); panel.setAttribute('aria-label', title.textContent);
+      panel.replaceChildren(title); panel.classList.toggle('pair', !t.up);
+      const sign = (icon, name, value, cost, act) => {
+        const b = document.createElement('button'); b.className = 'sign';
+        b.innerHTML = '<img alt="" draggable="false"><strong></strong><small></small><span class="cost"></span>';
+        b.children[0].src = this.icons[icon]; b.children[1].textContent = name; b.onclick = act;
+        panel.append(b); this.signs.push({ b, value, cost });
       };
-      if (t.kind === 'tower') {
-        const stat = (l) => `피해 ${l.damage}, 초당 ${l.rate}발, 사거리 ${l.range}`;
-        {
-          const next = g.nextTower(t);
-          p.textContent = stat(C.TOWERS[t.type].levels[t.level]);
-          if (next) add('강화', stat(next), () => next.cost, () => g.upgradeTower(t));
-          add('철거', `금화 ${Math.round(t.spent * C.SELL_RATE)} 돌려받기`, null, () => g.sellTower(t) && this.close());
-          this.view.showRange(t.pos, C.TOWERS[t.type].levels[t.level].range);
+      if (t.up) {
+        const n = (v) => String(+v.toFixed(v < 1 ? 2 : 1));
+        for (const [k, u] of Object.entries(C.UPGRADES[t.type])) {
+          sign(k, u.name, () => { const l = t.up[k]; return `${u.unit} ${n(u.value(l))}${l < u.max ? '→' + n(u.value(l + 1)) : ''}`; }, () => g.upgradeCost(t, k), () => g.upgrade(t, k));
         }
+        if (t.kind === 'tower') this.view.showRange(t.pos, C.TOWERS[t.type].range);
       } else {
         const next = g.tiers(t)[t.level + 1];
-        if (next) add(`${next.name}으로 강화`, `내구도 ${next.hp}, 완전히 수리됩니다`, () => next.cost, () => g.upgradeBarrier(t));
-        add('수리', '내구도 회복', () => g.repairCost(t), () => g.repair(t));
+        if (next) sign(t.kind + (t.level + 1), next.name, () => `내구 ${t.max}→${next.hp}`, () => next.cost, () => g.upgradeBarrier(t));
+        sign('repair', '수리', () => `${Math.ceil(t.hp)}/${t.max}`, () => g.repairCost(t) || null, () => g.repair(t));
         this.view.showRange(null);
       }
-      if (hadFocus) this.options[0]?.b.focus();
+      foot.className = 'foot';
+      if (t.kind === 'tower') {
+        const b = document.createElement('button'); b.onclick = () => { if (g.sellTower(t)) this.close(); };
+        foot.append(b); this.sell = b;
+      }
+      const x = document.createElement('button'); x.textContent = '닫기'; x.onclick = () => this.close(); foot.append(x);
+      panel.append(foot);
+      if (focus >= 0) (this.signs[focus] || this.signs[0]).b.focus();
     }
-    if (t.kind !== 'tower') text(this.info, `내구도 ${Math.ceil(t.hp)} / ${t.max}`);
-    for (const { b, cost } of this.options) {
-      const c = cost ? cost() : null;
-      text(b.children[1], c ? String(c) : ''); b.children[1].hidden = !c;
-      toggle(b, 'poor', c > g.gold); b.disabled = cost !== null && c === 0;
+    for (const { b, value, cost } of this.signs) {
+      const c = cost();
+      text(b.children[2], value()); text(b.children[3], c === null ? (t.up ? '최대' : '멀쩡함') : String(c));
+      toggle(b, 'poor', c !== null && c > g.gold); toggle(b, 'full', c === null); b.disabled = c === null;
     }
-    const a = this.view.project(this.view.anchor(t), 3), w = panel.offsetWidth, h = panel.offsetHeight;
+    if (t.kind === 'tower') text(this.sell, `철거 +${Math.round(t.spent * C.SELL_RATE)}`);
+    // 팻말 사이 빈칸의 중심이 건물 중심에 오도록 놓는다
+    const an = this.view.anchor(t), p = this.view.project(an, an.h * 0.5), w = panel.offsetWidth, h = panel.offsetHeight;
+    const first = this.signs[0].b, last = this.signs.at(-1).b, mid = (first.offsetTop + last.offsetTop + last.offsetHeight) / 2;
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-    const side = innerWidth > 700;
-    const x = side ? (a.x + 34 + w < innerWidth - 10 ? a.x + 34 : a.x - 34 - w) : a.x - w / 2;
-    const y = side ? a.y - h / 2 : a.y + 30 + h < innerHeight - 160 ? a.y + 30 : a.y - 30 - h;
-    panel.style.transform = `translate(${Math.round(clamp(x, 10, innerWidth - w - 10))}px, ${Math.round(clamp(y, 64, innerHeight - h - 100))}px)`;
+    panel.style.transform = `translate(${Math.round(clamp(p.x - w / 2, 6, innerWidth - w - 6))}px, ${Math.round(clamp(p.y - mid, innerWidth > 1099 ? 6 : 58, innerHeight - h - 88))}px)`;
   }
 
   toast(msg, sec = 2.6) { $('toast').textContent = msg; $('toast').classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => $('toast').classList.remove('on'), sec * 1000); }
@@ -93,12 +91,6 @@ export class UI {
     text($('gateHp'), String(Math.ceil(g.gate.hp)));
     $('gateBar').style.transform = `scaleX(${g.gate.hp / g.gate.max})`;
     text($('wave'), g.endless || g.wave > C.WAVES.length ? String(g.wave) : `${g.wave}/${C.WAVES.length}`);
-    for (const { key, u, b, desc, cost } of this.upgrades) {
-      const l = g.levels[key], c = g.upgradeCost(key);
-      text(desc, u.value(l) + (c === null ? '' : `→${u.value(l + 1)}`));
-      text(cost, c === null ? '최대' : String(c));
-      toggle(b, 'poor', c !== null && c > g.gold); b.disabled = c === null;
-    }
     for (const { id, b, cost } of this.builds) {
       const c = g.placeCost(id);
       text(cost, String(c)); toggle(b, 'poor', c > g.gold); toggle(b, 'on', building === id);

@@ -1,7 +1,7 @@
 import { Game } from './game.js';
 import { View } from './view.js';
 import { UI } from './ui.js';
-import { WAVES, UPGRADES } from './config.js';
+import { WAVES } from './config.js';
 import { SUMMIT, GATE_Z } from './terrain.js';
 import * as audio from './audio.js';
 
@@ -9,7 +9,6 @@ const $ = (id) => document.getElementById(id);
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
   pause: svg('<path d="M8 5v14M16 5v14" stroke-width="3"/>'), play: svg('<path d="M7 4l13 8-13 8z" fill="currentColor"/>'),
-  view: svg('<path d="M2 20L9 7l4 7 2-3 7 9z"/><circle cx="17" cy="5" r="2"/>'),
   sound: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 010 7M19 6a9 9 0 010 12"/>'), mute: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>'),
 };
 
@@ -42,8 +41,7 @@ const buildSite = () => { const p = view.pick(pointer.x, pointer.y - (pointer.to
 function setPaused(p) { paused = p; $('btnPause').innerHTML = p ? ICON.play : ICON.pause; $('btnPause').classList.toggle('on', p); if (p) ui.toast('일시정지', 1.2); }
 function setMute(m) { muted = m; audio.setMuted(m); $('btnSound').innerHTML = m ? ICON.mute : ICON.sound; }
 function setSpeed(s) { speed = s; $('btnSpeed').textContent = s + '×'; $('btnSpeed').classList.toggle('on', s > 1); }
-function flipView() { view.setMode(view.mode === 'front' ? 'wall' : 'front'); }
-function start() { if (started) return; started = true; document.body.classList.remove('intro'); $('intro').hidden = true; audio.unlock(); ui.toast('아래에서 탑을 골라 산비탈에 세우고 공세를 시작하세요', 4.5); }
+function start() { if (started) return; started = true; document.body.classList.remove('intro'); $('intro').hidden = true; audio.unlock(); ui.toast('탑을 골라 산비탈에 세우세요. 세운 탑이나 성문 위 궁수를 누르면 강화합니다', 4.5); }
 function restart() {
   game = new Game(); view.reset(game); ui.reset(game);
   shownEnd = null; armed = holding = false; building = null; setPaused(false);
@@ -51,7 +49,6 @@ function restart() {
 }
 $('btnPause').onclick = () => setPaused(!paused);
 $('btnSpeed').onclick = () => setSpeed(speed === 1 ? 2 : speed === 2 ? 3 : 1);
-$('btnView').innerHTML = ICON.view; $('btnView').onclick = flipView;
 $('btnSound').onclick = () => setMute(!muted);
 $('btnWave').onclick = () => { if (playing()) game.startWave(); };
 $('btnRain').onclick = toggleRain;
@@ -119,12 +116,10 @@ addEventListener('keydown', (e) => {
   const k = e.code;
   if (k === 'Space') { if (e.target.closest?.('button')) return; e.preventDefault(); if (playing()) game.startWave(); }
   else if (k === 'KeyQ') toggleRain();
-  else if (k === 'KeyC') flipView();
   else if (k === 'KeyP') setPaused(!paused);
   else if (k === 'KeyM') setMute(!muted);
   else if (k === 'Escape') { armed = false; setBuilding(null); ui.close(); }
-  else if (/^Digit[5-7]$/.test(k)) chooseBuild(['archer', 'ballista', 'wall'][k.at(-1) - 5]);
-  else if (/^Digit[1-4]$/.test(k) && playing()) game.upgrade(['damage', 'rate', 'multi', 'fire'][k.at(-1) - 1]);
+  else if (/^Digit[1-3]$/.test(k)) chooseBuild(['archer', 'ballista', 'wall'][k.at(-1) - 1]);
 });
 // 버튼을 눌러도 스페이스가 다음 공세로 이어지도록 포인터 클릭 뒤에는 포커스를 뺀다
 addEventListener('click', (e) => { if (e.detail && e.target.closest?.('button')) document.activeElement?.blur(); });
@@ -138,7 +133,7 @@ function handle(e) {
     case 'die': audio.play('die', 0.08); if (e.gold) ui.float(e.goblin.pos, `+${e.gold}`); break;
     case 'boom': case 'broken': audio.play('boom', 0.1); if (e.type === 'broken' && e.target.kind === 'wall') ui.toast('방벽이 무너졌습니다'); break;
     case 'build': case 'repair': case 'sold': audio.play('build'); break;
-    case 'upgrade': { const u = UPGRADES[e.key]; audio.play('upgrade'); ui.toast(`${u.name}: ${u.unit[0]}${u.value(game.levels[e.key])}${u.unit[1]}`, 1.6); break; }
+    case 'upgrade': audio.play('upgrade'); break;
     case 'poor': audio.play('poor', 0.15); ui.poor(); break;
     case 'wave': audio.play('wave'); ui.toast(`공세 ${e.wave}. ${e.note}`, 3.4); break;
     case 'cleared': audio.play('upgrade'); ui.toast(`막아냈습니다. 보상 금화 ${e.bonus}`); break;
@@ -176,7 +171,7 @@ function tick(now) {
   const hover = started && pointer && !pointer.touch && !holding && !armed && !building && !aim?.goblin ? view.pickBuilding(pointer.x, pointer.y) : null;
   canvas.style.cursor = hover ? 'pointer' : '';
   if (building) view.showGhost(building, pointer && (!pointer.touch || placing) ? buildSite() : null);
-  if (hover || ui.selected) { const a = view.anchor(hover || ui.selected); view.showReticle({ x: a.x, y: a.y, z: a.z }, 2.9, '#ffc93c'); }
+  if (hover || ui.selected) { const a = view.anchor(hover || ui.selected); view.showReticle({ x: a.x, y: a.y, z: a.z }, (hover || ui.selected).kind === 'hero' ? 1.4 : 2.9, '#ffc93c'); }
   const show = aim && !paused && !building && (armed || holding || !pointer.touch);
   if (!hover && !(ui.selected && !show)) view.showReticle(show ? aim : null, armed ? 5.4 : aim?.goblin ? 1.2 * aim.goblin.def.size : 1);
   // 게임이 끝난 뒤에도 남은 효과는 마저 재생한다

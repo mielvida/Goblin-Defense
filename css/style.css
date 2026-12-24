@@ -38,15 +38,20 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
 
 #floats b { position: fixed; left: 0; top: 0; color: var(--gold); text-shadow: 0 1px 2px var(--ink), 0 0 3px var(--ink); font-size: 17px; opacity: 0; }
 
-#panel { position: fixed; left: 0; top: 0; width: 276px; padding: 14px; z-index: 5; }
-#panel h3 { margin: 0 44px 2px 2px; font: 400 21px/1.3 var(--head); }
-#panel::before, #panel::after { content: ''; position: absolute; bottom: 100%; width: 4px; height: 16px; background: repeating-linear-gradient(#c79763 0 3px, #8a5a34 3px 5px); }
-#panel::before { left: 34px; } #panel::after { right: 34px; }
-#panel p { margin: 0 2px 8px; color: var(--dim); font-size: 14px; word-break: keep-all; }
-#panel .x { position: absolute; right: 4px; top: 4px; background: none; font-size: 20px; }
-#panel .opt { display: grid; grid-template-columns: 1fr auto; width: 100%; text-align: left; margin-top: 6px; padding: 8px 12px; column-gap: 8px; align-items: center; }
-#panel .opt small { grid-column: 1; color: var(--dim); font-size: 13px; word-break: keep-all; }
-#panel .opt .cost { grid-row: 1 / span 2; grid-column: 2; }
+/* 고른 건물 둘레에 펼쳐지는 팻말. 가운데 칸은 비워 건물이 보인다 */
+#panel { position: fixed; left: 0; top: 0; z-index: 5; display: grid; grid-template-columns: 104px 104px; column-gap: 84px; row-gap: 26px; pointer-events: none; }
+#panel > * { pointer-events: auto; }
+#panel.pair { column-gap: 96px; }
+#panel h3 { grid-column: 1 / 3; justify-self: center; margin: 0 0 -18px; font: 400 20px/1.2 var(--head); text-shadow: 0 1px 3px var(--ink), 0 0 8px var(--ink); pointer-events: none; }
+#panel .sign { display: flex; flex-direction: column; align-items: center; height: 92px; padding: 0 4px 6px; justify-content: flex-end; line-height: 1.2; font-size: 14px; }
+#panel .sign img { width: 48px; height: 48px; margin-bottom: -5px; margin-top: -16px; filter: drop-shadow(0 2px 2px #2a171088); pointer-events: none; }
+#panel .sign small { font-size: 13px; color: var(--dim); white-space: nowrap; }
+#panel .sign.full .cost { color: var(--dim); } #panel .sign.full .cost::before { display: none; }
+#panel .foot { grid-column: 1 / 3; justify-self: center; display: flex; gap: 6px; margin-top: -18px; }
+#panel .foot button { font-size: 14px; padding: 4px 12px; min-height: 40px; }
+@media (max-width: 600px) { #panel { grid-template-columns: 98px 98px; column-gap: 62px; } }
+
+.cost { grid-row: 1 / span 2; grid-column: 2; }
 
 .cost { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--gold); }
 .cost::before { content: ''; width: 11px; height: 11px; border-radius: 50%; background: currentColor; }
@@ -58,7 +63,7 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
 #dock small { display: block; font-size: 13px; color: var(--dim); white-space: nowrap; line-height: 1.2; }
 
 /* 나무 간판: 선반, 정보판, 건물 메뉴가 같은 판자로 만들어져 있다 */
-.stat, .shelf, #panel, #toast, #next, #top nav button {
+.stat, .shelf, .sign, .foot button, #toast, #next, #top nav button {
   background:
     radial-gradient(circle at 7px 7px, #2a1710 0 2px, #0000 2.6px), radial-gradient(circle at calc(100% - 7px) 7px, #2a1710 0 2px, #0000 2.6px),
     repeating-linear-gradient(180deg, #0000 0 21px, #2a171066 21px 23px),
@@ -71,7 +76,6 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
 .shelf img { grid-row: 1 / 3; width: 46px; height: 46px; margin: -8px 0 0 -4px; filter: drop-shadow(0 2px 2px #2a171088); transition: transform .15s; pointer-events: none; }
 .shelf strong { grid-column: 2 / 4; align-self: end; }
 .shelf .cost { grid-column: 2; grid-row: 2; align-self: start; }
-#dock .shelf small { grid-column: 3; grid-row: 2; align-self: start; font-size: 13px; }
 .shelf button:hover:not(:disabled) img, .shelf .on img { transform: translateY(-4px) scale(1.1); }
 .shelf .on { background: #2a171099; }
 #btnRain, #btnWave { position: relative; border-radius: 0; height: 66px; padding: 7px 8px 12px; line-height: 1.2; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 9px), 0 100%); }
@@ -98,15 +102,10 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
 .screen li b { color: var(--text); margin-right: 8px; }
 .intro #top, .intro #dock, .ended #dock, .ended #panel { display: none; }
 
-@media (max-width: 1099px) { #dock { gap: 7px; } #dock .shelf small { display: none; } .shelf button { padding-right: 5px; } }
 @media (max-width: 920px) {
-  /* 좁은 화면: 그림과 값만. 이름은 누르면 알림으로 나온다 */
   #dock { gap: 5px; }
-  .shelf { flex: 1 1 0; padding: 3px 2px; gap: 0; } #builds { flex-grow: 3; } #upgrades { flex-grow: 4; }
-  .shelf button { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 0; min-width: 0; height: 54px; padding: 0 0 2px; }
-  .shelf strong { display: none !important; }
-  .shelf img { width: 36px; height: 36px; margin: -6px 0 0; }
-  .shelf .cost { font-size: 13px; gap: 3px; align-self: center; } .shelf .cost::before { width: 8px; height: 8px; }
+  .shelf { flex: 0 1 330px; padding: 3px 2px; gap: 0; }
+  .shelf button { flex: 1; padding: 2px 2px 2px 0; }
   #btnRain, #btnWave { flex: none; }
   body:has(#toast.on) #next { visibility: hidden; } /* 알림과 같은 자리를 쓴다 */
 }
@@ -118,7 +117,8 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
   #top nav { gap: 4px; } #top nav button { min-width: 40px; min-height: 40px; }
   #boss { top: calc(106px + var(--t)); } #toast { font-size: 15px; width: max-content; }
   #dock { left: calc(5px + var(--l)); right: calc(5px + var(--r)); gap: 4px; }
-  #btnRain { width: 50px; padding-inline: 0; } #btnWave { width: 62px; padding-inline: 1px; }
+  .shelf button { grid-template-columns: 28px auto; column-gap: 2px; font-size: 13px; } .shelf img { width: 34px; height: 34px; } .shelf strong { grid-column: 2; }
+  #btnRain { width: 54px; padding-inline: 0; } #btnWave { width: 72px; padding-inline: 1px; }
   #dock #btnRain strong { font-size: 14px; } #dock #btnRain small, #dock #btnWave small { font-size: 12px; letter-spacing: -.04em; }
   #btnWave strong { font-size: 15px; white-space: normal !important; } #btnWave:not(:disabled) small { display: none; }
   .screen { background: linear-gradient(#2c1a26d9, #2c1a2690 60%, #2c1a26d0); }

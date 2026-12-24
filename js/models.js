@@ -200,12 +200,15 @@ export function renderIcons(size = 160) {
     rate: [mesh([...shaft(-0.7, -0.5, 0.7), ...shaft(0.1, 0, 0.7), ...shaft(0.9, 0.5, 0.7)]), 0, 4.6],
     multi: [mesh([...shaft(-0.75, 0, 0.5), ...shaft(0, 0.15, 0), ...shaft(0.75, 0, -0.5)]), 0.1, 4.6],
     fire: [mesh([...shaft(0.1, -0.2, 0.7), ...flame]), 0.2, 4.8],
+    pierce: [mesh([...shaft(0.1, -0.2, 0.7, 1.4), [box(0.5, 1.9, 1.2), '#8a5a34', [-0.35, 0.25, 0], [0, 0, 0.7 - Math.PI / 2]]]), 0, 4.4],
+    repair: [mesh([[cyl(0.16, 0.16, 2.8, 6), '#c79763', [0.1, -0.3, 0], [0, 0, 0.7]], [box(1.9, 0.85, 0.85), '#8b93a3', [-0.85, 0.85, 0], [0, 0, 0.7]]]), 0, 4.2],
+    wall1: [makeWall(1), 1.5, 7.4], wall2: [makeWall(2), 1.5, 7.4], gate1: [makeGate(1), 2.8, 7], gate2: [makeGate(2), 2.8, 7],
     rain: [mesh([-1.3, -0.45, 0.45, 1.3].flatMap((x, i) => shaft(x, (i % 2) * 0.9 - 0.4, Math.PI - 0.25))), 0, 5],
   };
   const out = {};
   for (const [name, [obj, y, span]] of Object.entries(models)) {
     scene.add(obj);
-    const flat = 'damage rate multi fire rain'.includes(name), d = span / 2 / Math.tan((12 * Math.PI) / 180);
+    const flat = 'damage rate multi fire rain pierce repair'.includes(name), d = span / 2 / Math.tan((12 * Math.PI) / 180);
     cam.position.set(flat ? 0 : d * 0.42, y + (flat ? 0 : d * 0.24), d * (flat ? 1 : 0.88)); cam.lookAt(0, y, 0);
     r.render(scene, cam); out[name] = r.domElement.toDataURL();
     scene.remove(obj);

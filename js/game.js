@@ -5,6 +5,8 @@ import { pathAt, heightAt, nearestOnPath, GATE_S, GATE_Z, SUMMIT } from './terra
 const rand = (a, b) => a + Math.random() * (b - a);
 export const HERO_POS = { x: 0, y: SUMMIT + 9.6, z: GATE_Z + 0.6 };
 
+const blank = (type) => Object.fromEntries(Object.keys(C.UPGRADES[type]).map((k) => [k, 0]));
+
 export class Game {
   constructor() {
     this.gold = C.START_GOLD;
@@ -19,8 +21,7 @@ export class Game {
     this.rains = [];
     this.queue = [];
     this.events = [];
-    this.levels = { damage: 0, rate: 0, multi: 0, fire: 0 };
-    this.hero = { aim: null, cooldown: 0 };
+    this.hero = { kind: 'hero', type: 'hero', up: blank('hero'), aim: null, cooldown: 0 };
     this.rainCooldown = 0;
     this.gate = { kind: 'gate', level: 0, hp: C.GATES[0].hp, max: C.GATES[0].hp, s: GATE_S };
     this.walls = [];
@@ -66,18 +67,31 @@ export class Game {
     return true;
   }
   get over() { return this.phase === 'won' || this.phase === 'lost'; }
-  upgradeCost(key) { const u = C.UPGRADES[key], l = this.levels[key]; return l >= u.max ? null : u.cost(l); }
-  upgrade(key) {
-    const cost = this.upgradeCost(key);
+  // target = 내 활(this.hero) 또는 탑
+  stat(target, key) { return C.UPGRADES[target.type][key].value(target.up[key]); }
+  upgradeCost(target, key) { const u = C.UPGRADES[target.type][key], l = target.up[key]; return l >= u.max ? null : u.cost(l); }
+  upgrade(target, key) {
+    const cost = this.upgradeCost(target, key);
     if (this.over || cost === null || !this.pay(cost)) return false;
-    this.levels[key]++;
-    this.emit('upgrade', { key });
+    target.up[key]++;
+    if (target.kind === 'tower') {
+      target.spent += cost;
+      const n = Object.values(target.up).reduce((a, b) => a + b, 0);
+      target.level = C.TOWER_LOOKS.filter((need) => n >= need).length - 1;
+    }
+    this.emit('upgrade', { target, key });
     return true;
+  }
+  // 지금 가진 돈으로 강화할 수 있는가
+  canImprove(b) {
+    if (b.up) return Object.keys(b.up).some((k) => { const c = this.upgradeCost(b, k); return c !== null && c <= this.gold; });
+    const next = this.tiers(b)[b.level + 1];
+    return !!next && next.cost <= this.gold;
   }
   // 같은 종류를 많이 세울수록 비싸진다
   placeCost(what) {
     const wall = what === 'wall', n = wall ? this.walls.length : this.towers.length;
-    return Math.round(((wall ? C.WALLS[0].cost : C.TOWERS[what].levels[0].cost) * (1 + C.BUILD.costGrowth * n)) / 5) * 5;
+    return Math.round(((wall ? C.WALLS[0].cost : C.TOWERS[what].cost) * (1 + C.BUILD.costGrowth * n)) / 5) * 5;
   }
   // 가리킨 곳을 실제로 놓일 자리로 바꾸고, 놓을 수 없으면 이유를 준다
   site(what, x, z) {
@@ -99,18 +113,10 @@ export class Game {
     if (this.over || site.why || !this.pay(cost)) return null;
     const hp = C.WALLS[0].hp;
     const b = what === 'wall' ? { kind: 'wall', level: 0, hp, max: hp, s: site.s, pos: site.pos }
-      : { kind: 'tower', type: what, level: 0, pos: site.pos, cooldown: 0, spent: cost };
+      : { kind: 'tower', type: what, level: 0, up: blank(what), pos: site.pos, cooldown: 0, spent: cost };
     (what === 'wall' ? this.walls : this.towers).push(b);
     this.emit('build', { target: b });
     return b;
-  }
-  nextTower(t) { return C.TOWERS[t.type].levels[t.level + 1] || null; }
-  upgradeTower(t) {
-    const next = this.nextTower(t);
-    if (this.over || !next || !this.pay(next.cost)) return false;
-    t.level++; t.spent += next.cost;
-    this.emit('build', { target: t });
-    return true;
   }
   sellTower(t) {
     if (this.over || !this.towers.includes(t)) return false;
@@ -186,7 +192,7 @@ export class Game {
     return true;
   }
   fireHero(aim) {
-    const L = this.levels, n = 1 + L.multi;
+    const n = this.stat(this.hero, 'multi');
     const locked = aim.goblin && !aim.goblin.dead ? aim.goblin : null;
     const center = locked ? locked.pos : aim;
     const targets = [locked || this.near(center, 1.2)[0] || null];
@@ -195,7 +201,7 @@ export class Game {
     targets.forEach((g, i) => {
       const x = center.x + (i ? rand(-2.5, 2.5) : 0), z = center.z + (i ? rand(-2.5, 2.5) : 0);
       this.shoot(HERO_POS, { goblin: g, aim: { x, y: i ? heightAt(x, z) : center.y, z },
-        damage: C.heroDamage(L.damage) * (i ? 0.7 : 1), kind: 'hero', burn: C.heroBurn(L.fire) });
+        damage: this.stat(this.hero, 'damage') * (i ? 0.7 : 1), kind: 'hero', burn: this.stat(this.hero, 'fire') });
     });
     this.shots++;
     this.emit('shoot', { kind: 'hero', to: center });
@@ -215,7 +221,7 @@ export class Game {
     this.hero.cooldown -= dt;
     if (this.hero.aim && this.hero.cooldown <= 0) {
       this.fireHero(this.hero.aim);
-      this.hero.cooldown = 1 / C.heroRate(this.levels.rate);
+      this.hero.cooldown = 1 / this.stat(this.hero, 'rate');
     }
     this.updateTowers(dt);
     this.updateRain(dt);
@@ -240,19 +246,15 @@ export class Game {
     for (const t of this.towers) {
       t.cooldown -= dt;
       if (t.cooldown > 0) continue;
-      const L = C.TOWERS[t.type].levels[t.level];
-      // 성에 가장 가까운 적을 고르되, 이미 죽을 만큼 화살이 날아가는 적은 피한다
-      let best = null;
-      for (const g of this.goblins) {
-        if (g.dead || g.s < 6 || Math.hypot(g.pos.x - t.pos.x, g.pos.z - t.pos.z) > L.range) continue;
-        const score = g.s - (g.incoming >= g.hp + g.def.armor * 2 ? 1000 : 0);
-        if (!best || score > best.score) best = { g, score };
-      }
-      if (!best) continue;
-      t.cooldown = 1 / L.rate;
-      const bolt = t.type === 'ballista';
-      this.shoot({ x: t.pos.x, y: t.pos.y + 5.4 + t.level * 0.7, z: t.pos.z }, { goblin: best.g, damage: L.damage, kind: bolt ? 'bolt' : 'tower', pierce: bolt ? 3 : 1 });
-      this.emit('shoot', { kind: t.type, tower: t, to: best.g.pos });
+      const bolt = t.type === 'ballista', range = C.TOWERS[t.type].range, shots = bolt ? 1 : this.stat(t, 'multi');
+      // 성에 가장 가까운 적부터 고르되, 이미 죽을 만큼 화살이 날아가는 적은 뒤로 미룬다
+      const targets = this.goblins.filter((g) => !g.dead && g.s >= 6 && Math.hypot(g.pos.x - t.pos.x, g.pos.z - t.pos.z) <= range)
+        .map((g) => ({ g, score: g.s - (g.incoming >= g.hp + g.def.armor * 2 ? 1000 : 0) })).sort((a, b) => b.score - a.score).slice(0, shots);
+      if (!targets.length) continue;
+      t.cooldown = 1 / this.stat(t, 'rate');
+      for (const { g } of targets) this.shoot({ x: t.pos.x, y: t.pos.y + 5.4 + t.level * 0.7, z: t.pos.z },
+        { goblin: g, damage: this.stat(t, 'damage'), burn: this.stat(t, 'fire'), kind: bolt ? 'bolt' : 'tower', pierce: bolt ? this.stat(t, 'pierce') : 1 });
+      this.emit('shoot', { kind: t.type, tower: t, to: targets[0].g.pos });
     }
   }
   updateRain(dt) {
@@ -262,8 +264,8 @@ export class Game {
       while (r.timer <= 0 && r.left > 0) {
         r.timer += R.duration / R.arrows; r.left--;
         const a = rand(0, Math.PI * 2), d = Math.sqrt(Math.random()) * R.radius, x = r.x + Math.cos(a) * d, z = r.z + Math.sin(a) * d, y = heightAt(x, z);
-        this.arrows.push({ from: { x: x - 4, y: y + 30, z: z - 10 }, to: { x, y, z }, lift: 0, goblin: null, damage: R.damage + this.levels.damage * 5, kind: 'rain',
-          burn: C.heroBurn(this.levels.fire), pierce: 1, t: 0, life: 0.55, arc: 0 });
+        this.arrows.push({ from: { x: x - 4, y: y + 30, z: z - 10 }, to: { x, y, z }, lift: 0, goblin: null, damage: R.damage + this.hero.up.damage * 5, kind: 'rain',
+          burn: this.stat(this.hero, 'fire'), pierce: 1, t: 0, life: 0.55, arc: 0 });
       }
     }
     this.rains = this.rains.filter((r) => r.left > 0);

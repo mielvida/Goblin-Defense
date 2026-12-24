@@ -22,11 +22,14 @@ function shop(g) {
     () => g.gate.hp < g.gate.max * 0.6 && g.repair(g.gate),
     () => n < 2 && tower('archer'),
     () => !g.walls.length && wall(),
-    () => g.levels.damage < 2 && can(g.upgradeCost('damage')) && g.upgrade('damage'),
+    () => g.hero.up.damage < 2 && can(g.upgradeCost(g.hero, 'damage')) && g.upgrade(g.hero, 'damage'),
     () => g.towers.length < 4 && tower(g.towers.length === 3 ? 'ballista' : 'archer'),
     () => g.gate.level < 1 && can(120) && g.upgradeBarrier(g.gate),
-    () => g.towers.some((t) => t.level < 2 && can(g.nextTower(t).cost) && g.upgradeTower(t)),
-    () => ['multi', 'rate', 'fire', 'damage'].some((k) => can(g.upgradeCost(k)) && g.upgrade(k)),
+    // 탑과 활을 통틀어 싼 강화부터, 내 활을 조금 더 우선
+    () => {
+      const all = [g.hero, ...g.towers].flatMap((t) => Object.keys(t.up).map((k) => ({ t, k, c: g.upgradeCost(t, k) }))).filter((o) => o.c !== null).sort((a, b) => a.c * (a.t === g.hero ? 0.5 : 1) - b.c * (b.t === g.hero ? 0.5 : 1));
+      return (g.towers.length >= 6 || all[0]?.c < 90) && all.length && can(all[0].c) && g.upgrade(all[0].t, all[0].k);
+    },
     () => g.towers.length < SITES.length && tower(g.towers.length % 2 ? 'ballista' : 'archer'),
     () => g.walls.some((w) => w.level < 2 && can(160) && g.upgradeBarrier(w)),
     wall,
@@ -66,6 +69,7 @@ function play(bot) {
   assert(g.placeCost('archer') > 60, '많이 세울수록 비싸다');
   const w = g.place('wall', 0, 11); assert(w && g.site('wall', 1, 10).why, '방벽은 겹칠 수 없다');
   g.strike(w, 1e9); assert.equal(g.walls.length, 0); assert(!g.site('wall', 0, 11).why, '무너진 자리에 다시 세울 수 있다');
+  const [a, b] = g.towers; g.upgrade(a, 'damage'); assert(g.stat(a, 'damage') > g.stat(b, 'damage'), '강화는 그 탑에만 적용된다');
   const gold = g.gold; g.sellTower(g.towers[0]); assert(g.gold > gold && g.towers.length === SITES.length - 1);
 }
 {

@@ -11,11 +11,8 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FOG = '#e9b48f';
 
-// 두 시점 모두 "이 점들이 화면에 들어오게" 거리를 맞춘다
-const VIEWS = {
-  front: { dir: [0.1, 0.5, 1], fov: 34, look: [0, 16, 10], fit: [[-32, 10, 34], [33, 5, 47], [-34, 2, 54], [0, 53, -34], [-15, 46, -23], [15, 46, -23], [0, 0, 55]] },
-  wall:  { dir: [0, 1, -0.74], fov: 46, top: 0.7, look: [0, 16, 10], fit: [[-24, 20, 14], [27, 14, 24], [-30, 8, 36], [30, 4, 47], [18, 32, -10], [-18, 32, -10], [0, 45, -23], [0, 0, 55]] },
-};
+// 이 점들이 모두 화면에 들어오도록 카메라 거리를 맞춘다
+const VIEW = { dir: [0.1, 0.5, 1], fov: 34, look: [0, 16, 10], fit: [[-32, 10, 34], [33, 5, 47], [-34, 2, 54], [0, 53, -34], [-15, 46, -23], [15, 46, -23], [0, 0, 55]] };
 
 export class View {
   constructor(canvas, game) {
@@ -29,9 +26,7 @@ export class View {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(FOG, 100, 330);
     this.camera = new THREE.PerspectiveCamera(34, 1, 1, 900);
-    this.mode = 'front';
     this.shake = 0;
-    this.blend = 1;
     this.meshes = new Map();
     this.dying = [];
     this.stuck = [];
@@ -186,15 +181,15 @@ export class View {
   }
 
   // ── 카메라 ──
-  frame(name) {
-    const V = VIEWS[name], cam = new THREE.PerspectiveCamera(V.fov, this.aspect, 1, 900);
+  frame() {
+    const V = VIEW, cam = new THREE.PerspectiveCamera(V.fov, this.aspect, 1, 900);
     if (this.aspect < 0.8) cam.fov = V.fov + 12;
     cam.updateProjectionMatrix();
     // 세로 화면은 위아래가 남으므로 더 내려다보아 굽이 사이를 벌린다
-    const dir = new THREE.Vector3(...V.dir); if (this.aspect < 0.8 && name === 'front') dir.y = 0.85; dir.normalize();
+    const dir = new THREE.Vector3(...V.dir); if (this.aspect < 0.8) dir.y = 0.85; dir.normalize();
     const look = new THREE.Vector3(...V.look);
     const portrait = this.aspect < 0.8;
-    const top = portrait ? 0.7 : V.top || 0.93, bottom = -1 + (2 * 86) / this.height; // 아래 선반이 차지하는 높이
+    const top = portrait ? 0.7 : 0.93, bottom = -1 + (2 * 86) / this.height; // 아래 선반이 차지하는 높이
     let lo = 30, hi = 420;
     for (let i = 0; i < 26; i++) {
       const d = (lo + hi) / 2;
@@ -219,20 +214,14 @@ export class View {
     this.renderer.setSize(w, h, false);
     this.aspect = w / h; this.boost = this.aspect < 0.8 ? 1.2 : 1; // 세로 화면은 산이 멀어지므로 고블린을 조금 더 키운다
     this.width = w; this.height = h;
-    this.frames = { front: this.frame('front'), wall: this.frame('wall') };
-    this.from = this.to = this.frames[this.mode]; this.blend = 1; this.clampPan();
+    this.home = this.frame(); this.clampPan();
   }
-  setMode(mode) { this.zoom = 1; this.panX = this.panY = 0; this.from = this.frames[this.mode]; this.mode = mode; this.to = this.frames[mode]; this.blend = calm ? 1 : 0; }
   moveCamera(dt, t, intro) {
-    this.blend = Math.min(1, this.blend + dt / 1.1);
-    const k = smooth(0, 1, this.blend), c = this.camera, { from, to } = this;
-    c.position.lerpVectors(from.pos, to.pos, k); c.quaternion.slerpQuaternions(from.quat, to.quat, k);
-    c.fov = from.fov + (to.fov - from.fov) * k;
-    if (this.blend < 1) c.position.y += Math.sin(k * Math.PI) * 22;
+    const c = this.camera, { pos, quat, fov, dist } = this.home;
+    c.position.copy(pos); c.quaternion.copy(quat); c.fov = fov;
     if (intro && !calm) { c.position.x += Math.sin(t * 0.22) * 5; c.position.y += Math.sin(t * 0.17) * 1.5; }
     if (this.shake > 0 && !calm) { this.shake = Math.max(0, this.shake - dt * 1.8); const a = this.shake * 0.9; c.position.x += rand(-a, a); c.position.y += rand(-a, a); }
-    const d = from.dist + (to.dist - from.dist) * k;
-    this.scene.fog.near = d + 32; this.scene.fog.far = d + 165;
+    this.scene.fog.near = dist + 32; this.scene.fog.far = dist + 165;
     c.aspect = this.aspect; c.setViewOffset(this.width, this.height, this.panX, this.panY, this.width / this.zoom, this.height / this.zoom); c.updateMatrixWorld();
   }
   project(p, lift = 0) {
@@ -241,13 +230,14 @@ export class View {
   }
   // 건물의 바닥 위치와 높이
   anchor(b) {
+    if (b.kind === 'hero') return { x: HERO_POS.x, y: SUMMIT + 8.7, z: HERO_POS.z, h: 3 };
     if (b.kind === 'gate') return { x: 0, y: SUMMIT, z: GATE_Z + 2, h: 6 };
     return { ...b.pos, h: b.kind === 'wall' ? 3.6 : 7.6 + b.level * 0.7 };
   }
   // 누른 곳에 서 있는 건물
   pickBuilding(sx, sy, slack = 8) {
     let best = null, bd = Infinity;
-    for (const b of [...this.game.towers, ...this.game.walls, this.game.gate]) {
+    for (const b of [this.game.hero, ...this.game.towers, ...this.game.walls, this.game.gate]) {
       const a = this.anchor(b), lo = this.project(a), hi = this.project(a, a.h);
       const len = Math.max(12, Math.hypot(hi.x - lo.x, hi.y - lo.y)), k = Math.max(0, Math.min(1, ((sx - lo.x) * (hi.x - lo.x) + (sy - lo.y) * (hi.y - lo.y)) / len ** 2));
       const d = Math.hypot(lo.x + (hi.x - lo.x) * k - sx, lo.y + (hi.y - lo.y) * k - sy), r = len * (b.kind === 'tower' ? 0.3 : 0.6) + slack;
@@ -269,7 +259,7 @@ export class View {
     o.position.set(site.pos.x, site.pos.y, site.pos.z);
     if (what === 'wall') o.rotation.y = Math.atan2(site.pos.tx, site.pos.tz);
     this.ghostMat.color.set(site.why ? '#ff6a55' : '#ffffff'); this.ghostMat.emissive.set(site.why ? '#7a0f0f' : '#3a3a1a');
-    this.showRange(what === 'wall' ? null : site.pos, what === 'wall' ? 0 : TOWERS[what].levels[0].range, site.why);
+    this.showRange(what === 'wall' ? null : site.pos, what === 'wall' ? 0 : TOWERS[what].range, site.why);
   }
   clearNature(p, r) {
     for (const n of this.nature) if (!n.gone && Math.hypot(n.x - p.x, n.z - p.z) < r) { n.gone = new THREE.Matrix4(); n.m.getMatrixAt(n.k, n.gone); n.m.setMatrixAt(n.k, ZERO); n.m.instanceMatrix.needsUpdate = true; }
@@ -325,6 +315,9 @@ export class View {
     } else if (e.type === 'broken') {
       const p = e.target.kind === 'gate' ? { x: 0, y: SUMMIT + 2, z: GATE_Z + 2 } : at(e.target.pos, 1);
       this.burst(p, 60, ['#8a5a34', '#5b3820', '#a89d94'], { speed: 9, size: 0.75, life: 1.1, up: 12 }); this.shake = 1.1;
+    } else if (e.type === 'upgrade') {
+      const a = this.anchor(e.target); this.burst(at(a, a.h * 0.6), 22, ['#ffc93c', '#fff3d6'], { speed: 4.5, size: 0.4, up: 9 });
+      this.pop = { target: e.target, t: 0 };
     } else if (e.type === 'sold') {
       this.burst(at(e.target.pos, 2), 30, ['#8a5a34', '#b3a698', '#cda873'], { speed: 6, size: 0.6, life: 0.9, up: 7 });
     } else if (e.type === 'build' || e.type === 'repair') {
@@ -486,7 +479,7 @@ export class View {
     if ((this.fireTimer += dt) > 0.07) { this.fireTimer = 0; for (const f of this.fires) this.burst(f, 1, ['#ff7a1a', '#ffc93c', '#ff5533'], { speed: 0.5, up: 4.5, gravity: -2, size: 0.65, life: 0.7 }); }
     if (!calm && (this.leafTimer += dt) > 0.25) { this.leafTimer = 0; this.bits.push({ x: rand(-55, 30), y: rand(20, 45), z: rand(-10, 45), vx: rand(3, 6), vy: -1, vz: rand(-1, 1), life: 7, max: 7, size: 0.38, color: ['#d9602b', '#e58a2e', '#c23f2c'][Math.floor(rand(0, 3))], gravity: 0.35, spin: 3 }); }
     // 공세 사이에만, 살 수 있는 강화가 있는 건물 위에 표시
-    const g = this.game, ups = g.phase !== 'ready' ? [] : [...g.towers, ...g.walls, g.gate].filter((b) => { const n = b.kind === 'tower' ? g.nextTower(b) : g.tiers(b)[b.level + 1]; return n && n.cost <= g.gold; });
+    const g = this.game, ups = g.phase !== 'ready' ? [] : [g.hero, ...g.towers, ...g.walls, g.gate].filter((b) => { return g.canImprove(b); });
     this.hints.forEach((m, i) => {
       const b = ups[i]; m.visible = !!b;
       if (b) { const p = this.anchor(b); m.position.set(p.x, p.y + p.h + 1.6 + Math.sin(t * 2.6 + i) * 0.3, p.z); m.rotation.y = t * 1.6; }
