@@ -1,7 +1,7 @@
 import { Game } from './game.js';
 import { View } from './view.js';
 import { UI } from './ui.js';
-import { WAVES } from './config.js';
+import { WAVES, TOWERS } from './config.js';
 import { SUMMIT, GATE_Z } from './terrain.js';
 import * as audio from './audio.js';
 
@@ -34,7 +34,7 @@ function chooseBuild(what) {
   if (building === what) return setBuilding(null);
   if (game.gold < game.placeCost(what)) return game.emit('poor');
   setBuilding(what);
-  ui.toast(what === 'wall' ? '길 위에서 막을 곳을 누르세요' : '산비탈에서 세울 곳을 누르세요', 2.4);
+  ui.toast(what === 'wall' ? '방벽: 길 위에서 막을 곳을 누르세요' : `${TOWERS[what].name}: ${TOWERS[what].desc}`, 3.2);
 }
 // 손가락에 가리지 않도록 터치에서는 조금 위를 가리킨다
 const buildSite = () => { const p = view.pick(pointer.x, pointer.y - (pointer.touch ? 56 : 0), 0); return p && { ...game.site(building, p.x, p.z), p }; };
@@ -119,7 +119,7 @@ addEventListener('keydown', (e) => {
   else if (k === 'KeyP') setPaused(!paused);
   else if (k === 'KeyM') setMute(!muted);
   else if (k === 'Escape') { armed = false; setBuilding(null); ui.close(); }
-  else if (/^Digit[1-3]$/.test(k)) chooseBuild(['archer', 'ballista', 'wall'][k.at(-1) - 1]);
+  else if (/^Digit[1-8]$/.test(k)) chooseBuild([...Object.keys(TOWERS), 'wall'][k.at(-1) - 1]);
 });
 // 버튼을 눌러도 스페이스가 다음 공세로 이어지도록 포인터 클릭 뒤에는 포커스를 뺀다
 addEventListener('click', (e) => { if (e.detail && e.target.closest?.('button')) document.activeElement?.blur(); });
@@ -128,7 +128,8 @@ addEventListener('click', (e) => { if (e.detail && e.target.closest?.('button'))
 function handle(e) {
   view.onEvent(e);
   switch (e.type) {
-    case 'shoot': audio.play(e.kind, 0.06); break;
+    case 'shoot': audio.play(e.kind, e.kind === 'cauldron' ? 0.7 : 0.06); break;
+    case 'splash': if (e.kind === 'rock') audio.play('crash', 0.1); break;
     case 'hit': audio.play(e.blocked ? 'blocked' : 'hit', 0.05); break;
     case 'die': audio.play('die', 0.08); if (e.gold) ui.float(e.goblin.pos, `+${e.gold}`); break;
     case 'boom': case 'broken': audio.play('boom', 0.1); if (e.type === 'broken' && e.target.kind === 'wall') ui.toast('방벽이 무너졌습니다'); break;

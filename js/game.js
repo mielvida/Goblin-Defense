@@ -53,7 +53,7 @@ export class Game {
   spawn(type, s = 0) {
     const d = C.GOBLINS[type], hp = Math.round(d.hp * C.hpScale(this.wave || 1));
     const g = { id: this.nextId++, type, def: d, hp, max: hp, s, side: d.boss ? 0 : rand(-1.5, 1.5), speed: d.speed * rand(0.93, 1.07),
-      reach: rand(1.1, 2.6) + d.radius * 0.6, state: 'walk', burn: 0, burnDps: 0, incoming: 0, phase: rand(0, 6), pos: null, dead: false };
+      reach: rand(1.1, 2.6) + d.radius * 0.6, state: 'walk', burn: 0, burnDps: 0, melt: 0, slow: 0, slowPct: 0, stun: 0, incoming: 0, phase: rand(0, 6), pos: null, dead: false };
     g.pos = pathAt(g.s, g.side);
     this.goblins.push(g);
     this.emit('spawn', { goblin: g });
@@ -69,6 +69,13 @@ export class Game {
   get over() { return this.phase === 'won' || this.phase === 'lost'; }
   // target = 내 활(this.hero) 또는 탑
   stat(target, key) { return C.UPGRADES[target.type][key].value(target.up[key]); }
+  rangeOf(t) { return t.up.range === undefined ? C.TOWERS[t.type].range : this.stat(t, 'range'); }
+  // 근처 군기탑의 효과. 여러 개가 겹치면 가장 좋은 것만 적용된다.
+  aura(pos, key) {
+    let best = 0;
+    for (const b of this.towers) if (b.type === 'banner' && Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) <= this.rangeOf(b)) best = Math.max(best, this.stat(b, key));
+    return best;
+  }
   upgradeCost(target, key) { const u = C.UPGRADES[target.type][key], l = target.up[key]; return l >= u.max ? null : u.cost(l); }
   upgrade(target, key) {
     const cost = this.upgradeCost(target, key);
@@ -147,26 +154,27 @@ export class Game {
   }
 
   // ── 화살 ──
-  shoot(from, { goblin = null, aim = null, damage, kind, burn = 0, pierce = 1 }) {
+  shoot(from, { goblin = null, aim = null, damage, kind, burn = 0, pierce = 1, splash = 0, chill = null }) {
     const to = goblin ? goblin.pos : aim;
     const dist = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
     const lift = goblin ? goblin.def.size * 1.1 : 0;
-    this.arrows.push({ from: { ...from }, to: { x: to.x, y: to.y + lift, z: to.z }, lift, goblin, damage, kind, burn, pierce,
-      t: 0, life: 0.18 + dist / 78, arc: 1 + dist * 0.09 });
+    this.arrows.push({ from: { ...from }, to: { x: to.x, y: to.y + lift, z: to.z }, lift, goblin, damage, kind, burn, pierce, splash, chill,
+      t: 0, life: kind === 'rock' ? 0.6 + dist / 32 : 0.18 + dist / 78, arc: kind === 'rock' ? 5 + dist * 0.16 : 1 + dist * 0.09 });
     if (goblin) goblin.incoming += damage;
   }
-  hurt(g, damage, { pure = false, burn = 0 } = {}) {
+  hurt(g, damage, { pure = false, burn = 0, burnTime = 3 } = {}) {
     if (g.dead) return;
-    const dealt = pure ? damage : Math.max(damage * 0.3, damage - g.def.armor);
+    const armor = Math.max(0, g.def.armor - g.melt), dealt = pure ? damage : Math.max(damage * 0.3, damage - armor);
     g.hp -= dealt;
-    if (burn) { g.burn = 3; g.burnDps = Math.max(g.burnDps, burn); }
-    this.emit('hit', { goblin: g, blocked: !pure && g.def.armor > damage * 0.35 });
+    if (burn) { g.burn = Math.max(g.burn, burnTime); g.burnDps = Math.max(g.burnDps, burn); }
+    this.emit('hit', { goblin: g, blocked: !pure && armor > damage * 0.35 });
     if (g.hp <= 0) this.kill(g, g.def.gold);
   }
   kill(g, gold) {
     if (g.dead) return;
     g.dead = true;
     this.kills++;
+    if (gold) gold += this.aura(g.pos, 'loot');
     this.gold += gold;
     this.emit('die', { goblin: g, gold });
     if (g.def.blast) {
@@ -178,7 +186,17 @@ export class Game {
     return this.goblins.filter((g) => !g.dead && Math.hypot(g.pos.x - p.x, g.pos.z - p.z) < r + g.def.radius)
       .sort((a, b) => Math.hypot(a.pos.x - p.x, a.pos.z - p.z) - Math.hypot(b.pos.x - p.x, b.pos.z - p.z));
   }
+  chill(g, pct, time) {
+    const k = g.def.boss ? 0.5 : 1; // 큰 놈들은 덜 언다
+    g.slowPct = Math.max(g.slow > 0 ? g.slowPct : 0, pct * k); g.slow = Math.max(g.slow, time);
+  }
   land(a) {
+    if (a.splash) {
+      const center = a.goblin && !a.goblin.dead ? a.goblin.pos : a.to;
+      this.near(center, a.splash).forEach((g, i) => { this.hurt(g, a.damage * (i ? 0.75 : 1), { burn: a.burn }); if (a.chill) this.chill(g, a.chill.pct, a.chill.time); });
+      this.emit('splash', { pos: { x: center.x, y: center.y, z: center.z }, kind: a.kind, radius: a.splash });
+      return;
+    }
     let hit = a.goblin && !a.goblin.dead ? [a.goblin] : this.near(a.to, a.kind === 'rain' ? C.RAIN.splash : 0.9).slice(0, a.kind === 'rain' ? 9 : 1);
     if (a.pierce > 1 && hit.length) hit = [hit[0], ...this.near(hit[0].pos, 2.6).filter((g) => g !== hit[0])].slice(0, a.pierce);
     for (const g of hit) this.hurt(g, a.damage, { pure: a.kind === 'bolt', burn: a.burn });
@@ -233,7 +251,7 @@ export class Game {
       this.phase = 'lost';
       this.emit('lost');
     } else if (this.phase === 'wave' && !this.queue.length && !this.goblins.length) {
-      const bonus = 20 + this.wave * 8;
+      const bonus = 25 + this.wave * 11;
       this.gold += bonus;
       this.phase = 'ready';
       this.emit('cleared', { wave: this.wave, bonus });
@@ -246,15 +264,36 @@ export class Game {
     for (const t of this.towers) {
       t.cooldown -= dt;
       if (t.cooldown > 0) continue;
-      const bolt = t.type === 'ballista', range = C.TOWERS[t.type].range, shots = bolt ? 1 : this.stat(t, 'multi');
-      // 성에 가장 가까운 적부터 고르되, 이미 죽을 만큼 화살이 날아가는 적은 뒤로 미룬다
-      const targets = this.goblins.filter((g) => !g.dead && g.s >= 6 && Math.hypot(g.pos.x - t.pos.x, g.pos.z - t.pos.z) <= range)
-        .map((g) => ({ g, score: g.s - (g.incoming >= g.hp + g.def.armor * 2 ? 1000 : 0) })).sort((a, b) => b.score - a.score).slice(0, shots);
-      if (!targets.length) continue;
-      t.cooldown = 1 / this.stat(t, 'rate');
-      for (const { g } of targets) this.shoot({ x: t.pos.x, y: t.pos.y + 5.4 + t.level * 0.7, z: t.pos.z },
-        { goblin: g, damage: this.stat(t, 'damage'), burn: this.stat(t, 'fire'), kind: bolt ? 'bolt' : 'tower', pierce: bolt ? this.stat(t, 'pierce') : 1 });
-      this.emit('shoot', { kind: t.type, tower: t, to: targets[0].g.pos });
+      if (t.type === 'banner') continue;
+      const range = this.rangeOf(t), at = { x: t.pos.x, y: t.pos.y + 6.7 + t.level * 0.85, z: t.pos.z };
+      // 성에 가장 가까운 적부터. 이미 죽을 만큼 화살이 날아가는 적과, 서리탑이면 이미 언 적은 뒤로 미룬다.
+      const found = this.goblins.filter((g) => !g.dead && g.s >= 6 && Math.hypot(g.pos.x - t.pos.x, g.pos.z - t.pos.z) <= range)
+        .map((g) => ({ g, score: g.s - (g.incoming >= g.hp + g.def.armor * 2 ? 1000 : 0) - (t.type === 'frost' && g.slow > 0.5 ? 500 : 0) })).sort((a, b) => b.score - a.score).map((o) => o.g);
+      if (!found.length) continue;
+      const might = 1 + this.aura(t.pos, 'damage') / 100, haste = 1 + this.aura(t.pos, 'rate') / 100;
+      const has = (key) => (t.up[key] === undefined ? 0 : this.stat(t, key));
+      const damage = has('damage') * might, burn = has('fire') * might;
+      t.cooldown = 1 / ((has('rate') || 2) * haste);
+      if (t.type === 'cauldron') {
+        for (const g of found) { g.melt = Math.max(g.melt, has('melt')); g.burn = Math.max(g.burn, has('hold')); g.burnDps = Math.max(g.burnDps, burn * haste); }
+      } else if (t.type === 'storm') {
+        // 가까운 적으로 옮겨 붙으며 조금씩 약해진다
+        const hits = [found[0]];
+        while (hits.length < has('chain')) {
+          const next = this.near(hits.at(-1).pos, 7).find((g) => !hits.includes(g));
+          if (!next) break;
+          hits.push(next);
+        }
+        this.emit('zap', { points: [at, ...hits.map((g) => ({ x: g.pos.x, y: g.pos.y + g.def.size * 1.2, z: g.pos.z }))] });
+        hits.forEach((g, i) => { g.stun = Math.max(g.stun, has('stun') * (g.def.boss ? 0.4 : 1)); this.hurt(g, damage * 0.85 ** i, { pure: true }); });
+      } else {
+        const kind = { archer: 'tower', ballista: 'bolt', catapult: 'rock', frost: 'ice' }[t.type];
+        for (const goblin of found.slice(0, has('multi') || 1)) {
+          this.shoot(at, { goblin, damage, burn, kind, pierce: has('pierce') || 1, splash: t.type === 'frost' ? 2.2 : has('splash'),
+            chill: t.type === 'frost' ? { pct: has('slow'), time: has('hold') } : null });
+        }
+      }
+      this.emit('shoot', { kind: t.type, tower: t, to: found[0].pos });
     }
   }
   updateRain(dt) {
@@ -288,13 +327,17 @@ export class Game {
       if (g.burn > 0) {
         g.burn -= dt; g.hp -= g.burnDps * dt;
         if (g.hp <= 0) { this.kill(g, g.def.gold); continue; }
-      } else g.burnDps = 0;
+      } else { g.burnDps = 0; g.melt = 0; }
+      g.slow -= dt; g.stun -= dt;
+      if (g.stun > 0) { g.state = 'stun'; continue; }
+      const pace = g.slow > 0 ? 1 - g.slowPct / 100 : 1;
+      g.pace = pace;
       let block = null;
       for (const b of barriers) if (b.hp > 0 && b.s > g.s && (!block || b.s < block.s)) block = b;
       const stop = block ? block.s - g.reach : Infinity;
       if (g.s < stop) {
         g.state = 'walk';
-        g.s = Math.min(stop, g.s + g.speed * dt);
+        g.s = Math.min(stop, g.s + g.speed * pace * dt);
         g.pos = pathAt(g.s, g.side);
       } else if (block) {
         if (g.def.blast) {
@@ -302,7 +345,7 @@ export class Game {
           this.kill(g, 0);
         } else {
           g.state = 'attack';
-          this.strike(block, g.def.dps * dt);
+          this.strike(block, g.def.dps * pace * dt);
         }
       }
     }

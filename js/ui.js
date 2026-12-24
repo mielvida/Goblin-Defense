@@ -6,14 +6,16 @@ const $ = (id) => document.getElementById(id);
 const text = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 const toggle = (el, c, on) => el.classList.toggle(c, !!on);
 
+const SIGN_ICON = { 'catapult.damage': 'rock', 'frost.damage': 'damage', 'cauldron.fire': 'flame', 'storm.damage': 'bolt' };
+
 export class UI {
   constructor(game, view) {
     this.game = game; this.view = view; this.selected = null;
     this.icons = renderIcons();
-    this.builds = [['archer', '궁수탑', '비탈에'], ['ballista', '쇠뇌탑', '비탈에'], ['wall', '방벽', '길 위에']].map(([id, name, where], i) => {
+    this.builds = [...Object.entries(C.TOWERS).map(([id, t]) => [id, t.name, t.desc]), ['wall', '방벽', '길을 막아 고블린을 세웁니다']].map(([id, name, desc], i) => {
       const b = document.createElement('button');
       b.innerHTML = '<img alt="" draggable="false"><strong></strong><span class="cost"></span>';
-      b.children[0].src = this.icons[id]; b.children[1].textContent = name; b.title = `${name} (${i + 1}), ${where}`; b.onclick = () => this.onBuild(id);
+      b.children[0].src = this.icons[id]; b.children[1].textContent = name; b.title = `${name} (${i + 1}): ${desc}`; b.onclick = () => this.onBuild(id);
       $('builds').append(b);
       return { id, b, cost: b.children[2] };
     });
@@ -33,7 +35,7 @@ export class UI {
     const t = this.selected, g = this.game, panel = $('panel');
     if (!t) return;
     if ((t.kind === 'wall' && !g.walls.includes(t)) || (t.kind === 'tower' && !g.towers.includes(t))) return this.close();
-    const key = t.up ? 'up' : String(t.level);
+    const key = t.kind === 'tower' ? 'up' + g.rangeOf(t) : t.up ? 'up' : String(t.level);
     if (key !== this.key) {
       const focus = [...panel.querySelectorAll('.sign')].indexOf(document.activeElement);
       this.key = key; this.signs = [];
@@ -49,9 +51,9 @@ export class UI {
       if (t.up) {
         const n = (v) => String(+v.toFixed(v < 1 ? 2 : 1));
         for (const [k, u] of Object.entries(C.UPGRADES[t.type])) {
-          sign(k, u.name, () => { const l = t.up[k]; return `${u.unit} ${n(u.value(l))}${l < u.max ? '→' + n(u.value(l + 1)) : ''}`; }, () => g.upgradeCost(t, k), () => g.upgrade(t, k));
+          sign(SIGN_ICON[t.type + '.' + k] || k, u.name, () => { const l = t.up[k]; return `${u.unit}${/[+-]$/.test(u.unit) ? '' : ' '}${n(u.value(l))}${l < u.max ? '→' + n(u.value(l + 1)) : ''}${u.suffix}`; }, () => g.upgradeCost(t, k), () => g.upgrade(t, k));
         }
-        if (t.kind === 'tower') this.view.showRange(t.pos, C.TOWERS[t.type].range);
+        if (t.kind === 'tower') this.view.showRange(t.pos, g.rangeOf(t));
       } else {
         const next = g.tiers(t)[t.level + 1];
         if (next) sign(t.kind + (t.level + 1), next.name, () => `내구 ${t.max}→${next.hp}`, () => next.cost, () => g.upgradeBarrier(t));
@@ -72,6 +74,8 @@ export class UI {
       text(b.children[2], value()); text(b.children[3], c === null ? (t.up ? '최대' : '멀쩡함') : String(c));
       toggle(b, 'poor', c !== null && c > g.gold); toggle(b, 'full', c === null); b.disabled = c === null;
     }
+    const boost = t.kind === 'tower' && t.type !== 'banner' ? g.aura(t.pos, 'damage') : 0;
+    text(panel.firstChild, this.nameOf(t) + (boost ? ` (군기 +${boost}%)` : ''));
     if (t.kind === 'tower') text(this.sell, `철거 +${Math.round(t.spent * C.SELL_RATE)}`);
     // 팻말 사이 빈칸의 중심이 건물 중심에 오도록 놓는다
     const an = this.view.anchor(t), p = this.view.project(an, an.h * 0.5), w = panel.offsetWidth, h = panel.offsetHeight;

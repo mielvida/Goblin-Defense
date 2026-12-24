@@ -3,6 +3,7 @@ import * as THREE from 'three';
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3();
 export const solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+export const frozen = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, color: '#8fd8ff', emissive: '#1d4a66' });
 export const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 export const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
@@ -156,31 +157,62 @@ export function makeArcher(cloth = '#b3202c') {
 }
 export function makeTower(type, level) {
   const p = [], h = 4 + level * 0.7, root = new THREE.Group();
-  const main = type === 'archer' ? [WOOD, '#8a5a34', '#b8aa9a'][level] : ['#8f857d', '#a89d94', '#5d6675'][level];
+  const main = {
+    archer: [WOOD, '#8a5a34', '#b8aa9a'], ballista: ['#8f857d', '#a89d94', '#5d6675'], catapult: ['#a08a72', '#b8aa9a', '#6b6f7c'],
+    frost: ['#7fa9bd', '#6d9fba', '#4d86a8'], cauldron: ['#6b4a42', '#5a4048', '#4a3a48'], storm: ['#6f6488', '#63568a', '#4b3f78'], banner: ['#7a4d2b', '#8a5a34', '#b8aa9a'],
+  }[type][level];
   // 비탈에 세워도 떠 보이지 않도록 돌 기초를 땅속까지 내린다
   p.push([cyl(1.95, 2.35, 4.4, 8), '#9a8276', [0, -1.75, 0]], [cyl(2.1, 2.1, 0.3, 8), '#b8a497', [0, 0.45, 0]]);
   for (let i = 0; i < 6; i++) p.push([ball(0.5, 0), '#8b7369', [Math.sin(i * 1.05 + 0.4) * 2.1, -0.1 - (i % 3) * 0.7, Math.cos(i * 1.05 + 0.4) * 2.1]]);
   // 단계만큼 걸리는 깃발
   for (let i = 0; i <= level; i++) { const x = (i - level / 2) * 0.75; p.push([box(0.5, 1, 0.08), '#d2293a', [x, h - 1, 1.62]], [cone(0.35, 0.4, 4), '#d2293a', [x, h - 1.6, 1.62], [Math.PI, Math.PI / 4, 0], [1, 1, 0.12]], [ball(0.13, 0), '#ffc93c', [x, h - 0.9, 1.68]]); }
-  p.push([cyl(1.35, 1.75, h, type === 'archer' ? 6 : 8), main, [0, h / 2 - 0.3, 0]], [cyl(1.95, 1.45, 0.6, type === 'archer' ? 6 : 8), STONE2, [0, h, 0]]);
+  const sides = type === 'archer' || type === 'banner' ? 6 : 8;
+  const wide = { catapult: 1.25, cauldron: 1.15, storm: 0.82 }[type] || 1;
+  p.push([cyl(1.35 * wide, 1.75 * wide, h, sides), main, [0, h / 2 - 0.3, 0]], [cyl(1.95 * wide, 1.45 * wide, 0.6, sides), STONE2, [0, h, 0]]);
+  const lit = []; // 빛나는 부분
+  let head = new THREE.Group();
   if (type === 'archer') {
     for (const [x, z] of [[1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [-1.2, -1.2]]) p.push([cyl(0.1, 0.1, 2.5, 4), DARK, [x, h + 1.4, z]]);
     p.push([cone(2.35, 1.7, 4), ['#a8432f', '#b3202c', ROOF][level], [0, h + 3.4, 0], [0, Math.PI / 4, 0]]);
     if (level === 2) p.push([ball(0.3, 0), '#ffc93c', [0, h + 4.4, 0]]);
-  }
-  root.add(mesh(p));
-  let head;
-  if (type === 'archer') head = makeArcher(['#8a5a34', '#b3202c', '#2f5d73'][level]);
-  else {
+    head = makeArcher(['#8a5a34', '#b3202c', '#2f5d73'][level]);
+  } else if (type === 'ballista') {
     const c = ['#7a4d2b', '#6e4529', '#c9a23c'][level];
-    head = new THREE.Group();
     head.add(mesh([[box(0.4, 0.4, 2.9), c, [0, 1.1, 0]], [box(1.6, 0.24, 0.24), DARK, [0.72, 1.15, 1], [0, 0.45, 0]], [box(1.6, 0.24, 0.24), DARK, [-0.72, 1.15, 1], [0, -0.45, 0]],
       [cyl(0.09, 0.09, 2.8, 5), '#e6dccb', [0, 1.4, 0.3], [Math.PI / 2, 0, 0]], [cone(0.22, 0.6, 5), '#dfe4ea', [0, 1.4, 1.9], [Math.PI / 2, 0, 0]], [cyl(0.3, 0.45, 1, 6), DARK, [0, 0.5, 0]]]));
+  } else if (type === 'catapult') {
+    const c = ['#8a5a34', '#6e4529', '#c9a23c'][level];
+    const parts = [[ball(0.72 + level * 0.1, 0), '#7d7480', [0, 2.75, -1.55]], [cyl(0.6, 0.35, 0.4, 7), DARK, [0, 2.25, -1.5], [-0.5, 0, 0]], [box(0.3, 0.3, 3.4), c, [0, 1.5, -0.3], [0.5, 0, 0]], [cyl(0.16, 0.16, 2.3, 6), DARK, [0, 1.45, 0.1], [0, 0, Math.PI / 2]]];
+    for (const x of [-1, 1]) parts.push([box(0.28, 0.35, 3.3), c, [x, 0.3, 0]], [box(0.26, 2, 0.26), c, [x, 1.1, 0.55], [-0.45, 0, 0]], [box(0.26, 1.6, 0.26), c, [x, 1, -0.4], [0.5, 0, 0]], [cyl(0.5, 0.5, 0.2, 8), '#5b3820', [x * 1.22, 0.35, 1], [0, 0, Math.PI / 2]], [cyl(0.5, 0.5, 0.2, 8), '#5b3820', [x * 1.22, 0.35, -1], [0, 0, Math.PI / 2]]);
+    head.add(mesh(parts));
+  } else if (type === 'frost') {
+    const n = 5 + level * 2;
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; p.push([cone(0.3, 1.7 + (i % 2) * 0.5, 5), '#bfeaf7', [Math.sin(a) * 1.5, h + 0.75, Math.cos(a) * 1.5], [Math.cos(a) * 0.45, 0, -Math.sin(a) * 0.45]]); }
+    for (let i = 0; i < 4; i++) p.push([cone(0.16, 0.8, 4), '#dff6fc', [Math.sin(i * 1.57 + 0.8) * 1.5, h - 0.65, Math.cos(i * 1.57 + 0.8) * 1.5], [Math.PI, 0, 0]]);
+    head.add(mesh([[new THREE.OctahedronGeometry(0.95 + level * 0.16), '#86e0fb', [0, 2.3, 0], [0, 0, 0], [0.8, 1.7, 0.8]]], glow), mesh([[new THREE.OctahedronGeometry(0.5), '#e6fbff', [0, 2.6, 0.45], [0, 0, 0], [0.7, 1.5, 0.7]]], glow));
+  } else if (type === 'cauldron') {
+    p.push([cyl(1.75, 1.15, 1.7, 9), '#2b2730', [0, h + 1.15, 0]], [cyl(1.95, 1.95, 0.35, 9), ['#4a4450', '#8790a0', '#c9a23c'][level], [0, h + 2, 0]]);
+    for (const s of [-1, 1]) p.push([new THREE.TorusGeometry(0.42, 0.1, 4, 8), '#8790a0', [s * 1.95, h + 1.5, 0], [0, Math.PI / 2, 0]]);
+    lit.push([cyl(1.7, 1.7, 0.1, 9), '#ff8a1f', [0, h + 2.18, 0]], [ball(0.42, 0), '#ffc93c', [0.55, h + 2.25, 0.4]], [ball(0.32, 0), '#ffe08a', [-0.6, h + 2.25, -0.25]]);
+    for (let i = 0; i < 4 + level; i++) lit.push([cone(0.42, 1.5 + (i % 3) * 0.4, 5), i % 2 ? '#ff7a1a' : '#ffb13c', [Math.sin(i * 1.6) * 0.85, h + 2.8, Math.cos(i * 1.6) * 0.85]]);
+  } else if (type === 'storm') {
+    p.push([cyl(0.16, 0.3, 2.8, 6), '#b8733a', [0, h + 1.4, 0]]);
+    for (let i = 0; i < 3; i++) p.push([new THREE.TorusGeometry(0.95 - i * 0.2, 0.13, 5, 10), ['#b8733a', '#d08a45', '#ffc93c'][level], [0, h + 0.8 + i * 0.7, 0], [Math.PI / 2, 0, 0]]);
+    for (const [x, z] of [[1.15, 0], [-1.15, 0], [0, 1.15], [0, -1.15]]) p.push([cone(0.16, 1.2, 4), '#b8733a', [x, h + 0.8, z]]);
+    head.add(mesh([[ball(0.72 + level * 0.14), '#b9a2ff', [0, 3, 0]], [ball(0.45, 0), '#f4efff', [0, 3.1, 0.45]]], glow));
+  } else if (type === 'banner') {
+    const c = ['#d2293a', '#d2293a', '#8e1f34'][level], w = 1.9 + level * 0.25;
+    p.push([cyl(0.11, 0.14, 5.6, 6), DARK, [0, h + 2.8, -0.5]], [cyl(0.09, 0.09, w + 0.7, 5), DARK, [0, h + 5.1, -0.35], [0, 0, Math.PI / 2]], [ball(0.32, 0), '#ffc93c', [0, h + 5.75, -0.5]],
+      [box(w, 2.9, 0.1), c, [0, h + 3.6, -0.25]], [box(w, 0.28, 0.14), '#ffc93c', [0, h + 4.9, -0.25]], [cone(w / 2 / 0.72, 0.9, 4), c, [0, h + 1.75, -0.25], [Math.PI, Math.PI / 4, 0], [1, 1, 0.05]], [new THREE.OctahedronGeometry(0.62), '#ffc93c', [0, h + 3.65, -0.18], [0, 0, 0], [1, 1.2, 0.2]]);
+    head.add(mesh([[cyl(0.75, 0.62, 0.9, 9), '#8a3b2a', [0, 0.6, 1]], [cyl(0.78, 0.78, 0.12, 9), '#f0dfc2', [0, 1.1, 1]], [cyl(0.79, 0.79, 0.1, 9), '#ffc93c', [0, 0.95, 1]]]));
   }
+  root.add(mesh(p));
+  if (lit.length) root.add(mesh(lit, glow));
   head.position.y = h + 0.3;
   root.add(head);
-  root.userData.head = head;
-  return root;
+  const outer = new THREE.Group(); // 바깥 묶음은 등장 효과가 크기를 바꾸므로 안쪽에서 키운다
+  root.scale.setScalar(1.2); outer.add(root); outer.userData.head = head;
+  return outer;
 }
 
 // ── 메뉴에 쓰는 작은 3D 그림 ──
@@ -194,8 +226,21 @@ export function renderIcons(size = 160) {
     return [[cyl(0.09, 0.09, 3, 6), '#e8c48f', at(0), rot], [cone(0.32 * head, 0.85 * head, 4), '#dfe4ea', at(1.5 + 0.35 * head), rot], [box(0.62, 0.75, 0.08), '#d2293a', at(-1.2), rot], [box(0.08, 0.75, 0.62), '#b3202c', at(-1.2), rot]];
   };
   const flame = [[ball(0.75), '#ff7a1a', [-1, 1.15, 0], [0, 0, 0], [1, 1.25, 1]], [cone(0.62, 1.5, 6), '#ff7a1a', [-1.15, 2, 0], [0, 0, 0.1]], [cone(0.4, 1, 6), '#ffc93c', [-0.8, 1.35, 0.65]], [cone(0.3, 0.8, 5), '#ff5533', [-0.45, 1.75, 0], [0, 0, -0.3]]];
+  const bolt = (x, y, s) => [[box(0.42 * s, 1.5 * s, 0.3), '#ffd84a', [x + 0.28 * s, y + 0.62 * s, 0], [0, 0, -0.5]], [box(0.95 * s, 0.32 * s, 0.3), '#ffd84a', [x, y, 0]], [cone(0.32 * s, 1.6 * s, 4), '#ffd84a', [x - 0.3 * s, y - 0.75 * s, 0], [0, 0, Math.PI - 0.45]]];
+  const ring = (r, c) => [new THREE.TorusGeometry(r, 0.13, 6, 20), c, [0, 0, 0]];
   const models = {
-    archer: [makeTower('archer', 0), 2.9, 11], ballista: [makeTower('ballista', 0), 2, 9.6], wall: [makeWall(0), 1.2, 7],
+    ...Object.fromEntries(['frost', 'cauldron', 'storm', 'banner', 'catapult'].map((t) => [t, [makeTower(t, 0), t === 'banner' ? 8 : 6.9, t === 'banner' ? 9.6 : 7.4]])),
+    rock: [mesh([[ball(1.35, 0), '#9a8f98', [0, 0, 0], [0.4, 0.5, 0]]]), 0, 4.4],
+    splash: [mesh([[ball(0.7, 0), '#9a8f98', [0, 0, 0]], ...[0, 1, 2, 3, 4, 5].map((i) => [ball(0.32, 0), '#c3a988', [Math.cos(i * 1.047) * 1.5, Math.sin(i * 1.047) * 1.5, 0]])]), 0, 4.4],
+    slow: [mesh([0, 1, 2].flatMap((i) => [[box(0.24, 3.3, 0.24), '#bdeefc', [0, 0, 0], [0, 0, i * 1.047]], ...[-1, 1].map((s) => [box(0.9, 0.2, 0.2), '#8fdcf5', [Math.sin(-i * 1.047) * s * 1.05, Math.cos(i * 1.047) * s * 1.05, 0], [0, 0, i * 1.047]])]), glow), 0, 4.2],
+    hold: [mesh([[cone(0.85, 1.3, 8), '#f3d9a0', [0, 0.62, 0], [Math.PI, 0, 0]], [cone(0.85, 1.3, 8), '#e8b450', [0, -0.62, 0]], [cyl(1.1, 1.1, 0.25, 8), '#8a5a34', [0, 1.38, 0]], [cyl(1.1, 1.1, 0.25, 8), '#8a5a34', [0, -1.38, 0]]]), 0, 4.2],
+    range: [mesh([ring(1.6, '#fff3d6'), ring(0.95, '#ffc93c'), [ball(0.35), '#d2293a']]), 0, 4.2],
+    melt: [mesh([[cyl(1.25, 1.25, 0.3, 8), '#8b93a3', [0, 0.2, 0], [Math.PI / 2, 0, 0]], [cyl(0.4, 0.5, 0.3, 6), '#dfe4ea', [0, 0.2, 0.2], [Math.PI / 2, 0, 0]], [cone(0.3, 1.1, 5), '#ff7a1a', [-0.6, -1.2, 0.2], [Math.PI, 0, 0]], [cone(0.25, 0.8, 5), '#ffc93c', [0.5, -1.2, 0.2], [Math.PI, 0, 0]]]), 0, 4],
+    chain: [mesh([...bolt(-0.75, 0.55, 0.8), ...bolt(0.75, -0.45, 0.8)]), 0, 4.2], bolt: [mesh(bolt(0, 0, 1.15)), 0, 4],
+    stun: [mesh([0, 1, 2].map((i) => [new THREE.OctahedronGeometry(1.5), '#ffd84a', [0, 0, 0], [0, 0, i * 1.047], [0.35, 1, 0.3]]), glow), 0, 4],
+    flame: [mesh([[ball(1), '#ff7a1a', [0, -0.5, 0]], [cone(0.92, 2.2, 7), '#ff7a1a', [0, 0.7, 0]], [cone(0.55, 1.5, 6), '#ffd84a', [0, -0.2, 0.7]]]), 0, 4.2],
+    loot: [mesh([[0, -0.9], [0.1, -0.5], [-0.08, -0.1], [0.05, 0.3]].map(([x, y]) => [cyl(1, 1, 0.32, 10), '#ffc93c', [x, y, 0], [0.25, 0, 0]]).concat([[cyl(0.95, 0.95, 0.3, 10), '#ffd970', [0.75, 0.95, 0.2], [1.2, 0, 0.4]]])), 0, 4.4],
+    archer: [makeTower('archer', 0), 7.2, 8.2], ballista: [makeTower('ballista', 0), 6.2, 6.8], wall: [makeWall(0), 1.2, 7],
     damage: [mesh(shaft(0.1, -0.2, 0.7, 1.9)), 0, 4.2],
     rate: [mesh([...shaft(-0.7, -0.5, 0.7), ...shaft(0.1, 0, 0.7), ...shaft(0.9, 0.5, 0.7)]), 0, 4.6],
     multi: [mesh([...shaft(-0.75, 0, 0.5), ...shaft(0, 0.15, 0), ...shaft(0.75, 0, -0.5)]), 0.1, 4.6],
@@ -205,10 +250,11 @@ export function renderIcons(size = 160) {
     wall1: [makeWall(1), 1.5, 7.4], wall2: [makeWall(2), 1.5, 7.4], gate1: [makeGate(1), 2.8, 7], gate2: [makeGate(2), 2.8, 7],
     rain: [mesh([-1.3, -0.45, 0.45, 1.3].flatMap((x, i) => shaft(x, (i % 2) * 0.9 - 0.4, Math.PI - 0.25))), 0, 5],
   };
+  const standing = /^(archer|ballista|catapult|frost|cauldron|storm|banner|wall|gate)/; // 비스듬히 내려다보고 그릴 것
   const out = {};
   for (const [name, [obj, y, span]] of Object.entries(models)) {
     scene.add(obj);
-    const flat = 'damage rate multi fire rain pierce repair'.includes(name), d = span / 2 / Math.tan((12 * Math.PI) / 180);
+    const flat = !standing.test(name), d = span / 2 / Math.tan((12 * Math.PI) / 180);
     cam.position.set(flat ? 0 : d * 0.42, y + (flat ? 0 : d * 0.24), d * (flat ? 1 : 0.88)); cam.lookAt(0, y, 0);
     r.render(scene, cam); out[name] = r.domElement.toDataURL();
     scene.remove(obj);

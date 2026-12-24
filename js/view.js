@@ -1,6 +1,6 @@
 // three.js 렌더링. Game의 상태를 읽기만 한다.
 import * as THREE from 'three';
-import { TOWERS } from './config.js';
+import { baseRange } from './config.js';
 import { heightAt, noise, nearestOnPath, smooth, GRID, SUMMIT, GATE_Z, PLAIN_Y, edgeFade } from './terrain.js';
 import { HERO_POS } from './game.js';
 import * as K from './models.js';
@@ -175,6 +175,9 @@ export class View {
     this.bitMesh = inst(K.box(1, 1, 1), new THREE.MeshBasicMaterial(), 700);
     this.bits = []; 
     const bar = new THREE.PlaneGeometry(1, 1), bm = (o) => new THREE.MeshBasicMaterial({ depthTest: false, transparent: true, fog: false, toneMapped: false, ...o });
+    this.rockMesh = inst(K.merge([[K.ball(0.85, 0), '#8b8089']]), K.solid, 40);
+    this.zapMesh = inst(K.box(1, 1, 1).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ toneMapped: false }), 260);
+    this.zaps = [];
     this.barBack = inst(bar, bm({ color: '#241822' }), 90); this.barBack.renderOrder = 8;
     this.barFill = inst(bar.clone().translate(0.5, 0, 0), bm({}), 90); this.barFill.renderOrder = 9;
     this.leafTimer = 0; this.fireTimer = 0;
@@ -189,7 +192,7 @@ export class View {
     const dir = new THREE.Vector3(...V.dir); if (this.aspect < 0.8) dir.y = 0.85; dir.normalize();
     const look = new THREE.Vector3(...V.look);
     const portrait = this.aspect < 0.8;
-    const top = portrait ? 0.7 : 0.93, bottom = -1 + (2 * 86) / this.height; // 아래 선반이 차지하는 높이
+    const top = portrait ? 0.7 : 0.93, bottom = -1 + (2 * (this.width <= 600 ? 142 : 86)) / this.height; // 아래 선반이 차지하는 높이
     let lo = 30, hi = 420;
     for (let i = 0; i < 26; i++) {
       const d = (lo + hi) / 2;
@@ -232,7 +235,7 @@ export class View {
   anchor(b) {
     if (b.kind === 'hero') return { x: HERO_POS.x, y: SUMMIT + 8.7, z: HERO_POS.z, h: 3 };
     if (b.kind === 'gate') return { x: 0, y: SUMMIT, z: GATE_Z + 2, h: 6 };
-    return { ...b.pos, h: b.kind === 'wall' ? 3.6 : 7.6 + b.level * 0.7 };
+    return { ...b.pos, h: b.kind === 'wall' ? 3.6 : 9.1 + b.level * 0.85 };
   }
   // 누른 곳에 서 있는 건물
   pickBuilding(sx, sy, slack = 8) {
@@ -259,7 +262,7 @@ export class View {
     o.position.set(site.pos.x, site.pos.y, site.pos.z);
     if (what === 'wall') o.rotation.y = Math.atan2(site.pos.tx, site.pos.tz);
     this.ghostMat.color.set(site.why ? '#ff6a55' : '#ffffff'); this.ghostMat.emissive.set(site.why ? '#7a0f0f' : '#3a3a1a');
-    this.showRange(what === 'wall' ? null : site.pos, what === 'wall' ? 0 : TOWERS[what].range, site.why);
+    this.showRange(what === 'wall' ? null : site.pos, what === 'wall' ? 0 : baseRange(what), site.why);
   }
   clearNature(p, r) {
     for (const n of this.nature) if (!n.gone && Math.hypot(n.x - p.x, n.z - p.z) < r) { n.gone = new THREE.Matrix4(); n.m.getMatrixAt(n.k, n.gone); n.m.setMatrixAt(n.k, ZERO); n.m.instanceMatrix.needsUpdate = true; }
@@ -308,6 +311,12 @@ export class View {
       if (e.goblin.def.boss) this.shake = 0.8;
     } else if (e.type === 'boom') {
       this.burst(at(e.pos, 1), 46, ['#ff7a1a', '#ffc93c', '#5a4650', '#fff3d6'], { speed: 11, size: 0.8, life: 0.75, up: 11 }); this.shake = Math.max(this.shake, 0.6);
+    } else if (e.type === 'splash') {
+      if (e.kind === 'rock') { this.burst(at(e.pos, 0.6), 26, ['#9a8f98', '#cda873', '#8c7468'], { speed: e.radius * 2.2, size: 0.55, life: 0.7, up: 10 }); this.shake = Math.max(this.shake, 0.12); }
+      else this.burst(at(e.pos, 1), 9, ['#bfeaf7', '#ffffff', '#86e0fb'], { speed: 4, size: 0.36, life: 0.55, up: 5, gravity: 8 });
+    } else if (e.type === 'zap') {
+      this.zaps.push({ life: 0.24, points: e.points });
+      for (const p of e.points.slice(1)) this.burst(p, 5, ['#b9a2ff', '#ffffff', '#ffd84a'], { speed: 5, size: 0.28, life: 0.35 });
     } else if (e.type === 'miss' ) {
       this.burst(e.arrow.to, 3, ['#cda873', '#e3c592'], { speed: 2.5, size: 0.24, life: 0.4 });
       if (this.stuck.length > 70) this.stuck.shift();
@@ -326,6 +335,10 @@ export class View {
       this.burst(p, 20, ['#fff3d6', '#ffc93c', '#cda873'], { speed: 5, size: 0.42, up: 8 });
       this.pop = { target: e.target, t: 0 };
     } else if (e.type === 'shoot') {
+      if (e.kind === 'cauldron') { // 불길이 범위 끝까지 퍼진다
+        const r = this.game.rangeOf(e.tower), p = e.tower.pos;
+        for (let i = 0; i < 12 && this.bits.length < 640; i++) { const a = rand(0, 6.283), v = rand(0.5, 1.15) * r; this.bits.push({ x: p.x, y: p.y + 7.6, z: p.z, vx: Math.cos(a) * v, vy: rand(1, 4), vz: Math.sin(a) * v, life: 0.85, max: 0.85, size: rand(0.5, 1), color: ['#ff7a1a', '#ffc93c', '#ff5533'][i % 3], gravity: 15, spin: 5 }); }
+      }
       const o = e.kind === 'hero' ? this.hero : this.towers.get(e.tower)?.obj.userData.head;
       if (o) { o.getWorldPosition(v1); o.rotation.y = Math.atan2(e.to.x - v1.x, e.to.z - v1.z); o.userData.kick = 1; }
     }
@@ -402,7 +415,9 @@ export class View {
       let o = this.meshes.get(g.id);
       if (!o) { o = K.makeGoblin(g.type); o.userData.punch = 0; o.rotation.y = Math.atan2(g.pos.tx, g.pos.tz); this.scene.add(o); this.meshes.set(g.id, o); }
       const u = o.userData, size = g.def.size * this.boost;
-      g.phase += dt * (g.state === 'attack' ? 7 : (g.speed * 2.1) / size);
+      if (g.slow > 0 !== !!u.icy) { u.icy = g.slow > 0; for (const m of u.pose.children) m.material = u.icy ? K.frozen : K.solid; }
+      if (g.stun > 0 && Math.random() < dt * 12) this.burst({ x: g.pos.x, y: g.pos.y + size * 2.4, z: g.pos.z }, 1, ['#ffd84a', '#ffffff'], { speed: 2.5, size: 0.3, life: 0.35, up: 2 });
+      g.phase += (g.stun > 0 ? 0 : dt * (g.pace ?? 1)) * (g.state === 'attack' ? 7 : (g.speed * 2.1) / size);
       const w = Math.sin(g.phase);
       o.position.set(g.pos.x, g.pos.y, g.pos.z);
       let turn = Math.atan2(g.pos.tx, g.pos.tz) - o.rotation.y; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -438,21 +453,41 @@ export class View {
     });
   }
   drawArrows(dt) {
-    let n = 0, k = 0;
+    let n = 0, k = 0, rocks = 0;
     const at = (a, t, out) => out.set(a.from.x + (a.to.x - a.from.x) * t, a.from.y + (a.to.y - a.from.y) * t + a.arc * 4 * t * (1 - t), a.from.z + (a.to.z - a.from.z) * t);
     for (const a of this.game.arrows) {
       if (n >= 240) break;
       at(a, a.t, v1); at(a, Math.min(1, a.t) + 0.02, v2).sub(v1).normalize();
       q1.setFromUnitVectors(FWD, v2);
       const s = a.kind === 'bolt' ? 1.55 : 1.05;
+      if (a.kind === 'rock') {
+        if (rocks < 40) this.rockMesh.setMatrixAt(rocks++, m4.compose(v1, q1.setFromAxisAngle(s1.set(0.7, 0.2, 0.68), a.t * 9), s1.setScalar(1)));
+        if (a.burn && Math.random() < dt * 40) this.burst(v1, 1, ['#ff7a1a', '#ffc93c'], { speed: 1, up: 1, gravity: 2, size: 0.6, life: 0.45 });
+        continue;
+      }
       this.arrowMesh.setMatrixAt(n, m4.compose(v1, q1, s1.setScalar(s)));
       this.trailMesh.setMatrixAt(k, m4.compose(v1, q1, s1.set(s, s, a.burn ? 5.5 : 4)));
-      this.trailMesh.setColorAt(k++, c1.set(a.burn ? '#ff8a1f' : a.kind === 'bolt' ? '#a9d8e6' : '#fff3d6'));
+      this.trailMesh.setColorAt(k++, c1.set(a.burn ? '#ff8a1f' : a.kind === 'ice' ? '#7fe0ff' : a.kind === 'bolt' ? '#a9d8e6' : '#fff3d6'));
       if (a.burn && Math.random() < dt * 25) this.burst(v1, 1, ['#ff7a1a', '#ffc93c'], { speed: 0.8, up: 1, gravity: 2, size: 0.3, life: 0.35 });
       n++;
     }
     this.stuck = this.stuck.filter((s) => (s.life -= dt) > 0);
     for (const s of this.stuck) this.arrowMesh.setMatrixAt(n++, m4.compose(s.p, q1.setFromUnitVectors(FWD, s.dir), s1.setScalar(Math.min(1, s.life))));
+    this.rockMesh.count = rocks; this.rockMesh.instanceMatrix.needsUpdate = true;
+    let z = 0;
+    this.zaps = this.zaps.filter((b) => (b.life -= dt) > 0);
+    for (const b of this.zaps) for (let i = 1; i < b.points.length; i++) {
+      const p = b.points[i - 1], q = b.points[i], from = v1.set(p.x, p.y, p.z), parts = 5;
+      for (let j = 1; j <= parts && z < 260; j++) {
+        const f = j / parts, w = j < parts ? 0.7 : 0;
+        v2.set(p.x + (q.x - p.x) * f + rand(-w, w), p.y + (q.y - p.y) * f + rand(-w, w), p.z + (q.z - p.z) * f + rand(-w, w)).sub(from);
+        const len = v2.length(), t = 0.32 * (b.life / 0.24) / Math.sqrt(i);
+        this.zapMesh.setMatrixAt(z, m4.compose(from, q1.setFromUnitVectors(FWD, v2.divideScalar(len || 1)), s1.set(t, t, len)));
+        this.zapMesh.setColorAt(z++, c1.set(j % 2 ? '#ffffff' : '#c3a8ff'));
+        from.addScaledVector(v2, len);
+      }
+    }
+    this.zapMesh.count = z; this.zapMesh.instanceMatrix.needsUpdate = true; this.zapMesh.instanceColor.needsUpdate = true;
     this.arrowMesh.count = n; this.trailMesh.count = k;
     this.arrowMesh.instanceMatrix.needsUpdate = this.trailMesh.instanceMatrix.needsUpdate = true;
     this.trailMesh.instanceColor.needsUpdate = true;
@@ -491,7 +526,7 @@ export class View {
     for (const o of this.meshes.values()) this.scene.remove(o);
     for (const d of this.dying) this.scene.remove(d.o);
     for (const b of [...this.barriers.values(), ...this.towers.values()]) this.scene.remove(b.obj);
-    this.meshes.clear(); this.barriers.clear(); this.towers.clear(); this.dying = []; this.stuck = []; this.bits = []; this.pop = null;
+    this.meshes.clear(); this.barriers.clear(); this.towers.clear(); this.dying = []; this.stuck = []; this.bits = []; this.zaps = []; this.pop = null;
     this.showRange(null); this.showReticle(null); this.showGhost(null);
     for (const n of this.nature) if (n.gone) { n.m.setMatrixAt(n.k, n.gone); n.gone = null; n.m.instanceMatrix.needsUpdate = true; }
   }
