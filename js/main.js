@@ -1,7 +1,7 @@
 import { Game } from './game.js';
 import { View } from './view.js';
 import { UI } from './ui.js';
-import { WAVES } from './config.js';
+import { WAVES, UPGRADES } from './config.js';
 import { SUMMIT, GATE_Z } from './terrain.js';
 import * as audio from './audio.js';
 
@@ -138,7 +138,7 @@ function handle(e) {
     case 'die': audio.play('die', 0.08); if (e.gold) ui.float(e.goblin.pos, `+${e.gold}`); break;
     case 'boom': case 'broken': audio.play('boom', 0.1); if (e.type === 'broken' && e.target.kind === 'wall') ui.toast('방벽이 무너졌습니다'); break;
     case 'build': case 'repair': case 'sold': audio.play('build'); break;
-    case 'upgrade': audio.play('upgrade'); break;
+    case 'upgrade': { const u = UPGRADES[e.key]; audio.play('upgrade'); ui.toast(`${u.name}: ${u.unit[0]}${u.value(game.levels[e.key])}${u.unit[1]}`, 1.6); break; }
     case 'poor': audio.play('poor', 0.15); ui.poor(); break;
     case 'wave': audio.play('wave'); ui.toast(`공세 ${e.wave}. ${e.note}`, 3.4); break;
     case 'cleared': audio.play('upgrade'); ui.toast(`막아냈습니다. 보상 금화 ${e.bonus}`); break;

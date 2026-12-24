@@ -33,7 +33,7 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
 #top svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 
 #boss { position: fixed; top: calc(64px + var(--t)); left: 50%; width: min(420px, 80vw); transform: translateX(-50%); text-align: center; pointer-events: none; font-family: var(--head); font-weight: 400; font-size: 19px; text-shadow: 0 1px 3px var(--ink); }
-#toast { position: fixed; top: calc(112px + var(--t)); left: 50%; transform: translate(-50%, -8px); margin: 0; padding: 9px 22px; font-size: 17px; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; text-align: center; max-width: 90vw; word-break: keep-all; }
+#toast { position: fixed; bottom: calc(86px + var(--b)); left: 50%; transform: translate(-50%, 8px); margin: 0; padding: 9px 22px; font-size: 17px; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; text-align: center; max-width: 90vw; word-break: keep-all; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 
 #floats b { position: fixed; left: 0; top: 0; color: var(--gold); text-shadow: 0 1px 2px var(--ink), 0 0 3px var(--ink); font-size: 17px; opacity: 0; }
@@ -65,23 +65,26 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
     repeating-linear-gradient(178deg, #ffffff0a 0 2px, #0000 2px 7px, #00000012 7px 9px, #0000 9px 13px), #6b4329;
   border: 2px solid #3a2116; border-radius: 5px; box-shadow: inset 0 2px 0 #a06c44, 0 3px 0 #2a1710, 0 6px 12px #2a171055;
 }
-.shelf { display: flex; gap: 2px; padding: 6px 8px 5px; }
-.shelf button { position: relative; width: 84px; height: 98px; background: none; padding: 40px 2px 2px; text-align: center; line-height: 1.2; font-size: 14px; border-radius: 4px; }
-.shelf img { position: absolute; left: 50%; top: -33px; width: 72px; height: 72px; margin-left: -36px; filter: drop-shadow(0 3px 2px #2a171088); transition: transform .15s; pointer-events: none; }
-.shelf button:hover:not(:disabled) img, .shelf .on img { transform: translateY(-7px) scale(1.08); }
-.shelf .on { background: #2a171077; }
-.shelf .cost { font-size: 15px; }
-#btnRain, #btnWave { position: relative; border-radius: 0; height: 104px; padding: 8px 8px 24px; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 15px), 0 100%); }
-#btnRain { width: 92px; background: linear-gradient(#ffc93c 0 6px, #0000 6px), #2f5d73; overflow: hidden; }
-#btnRain img { position: relative; display: block; width: 44px; height: 44px; margin: -3px auto 0; }
+/* 얇은 한 줄 선반: 그림 옆에 이름과 값 */
+.shelf { display: flex; gap: 2px; padding: 3px 6px; }
+.shelf button { display: grid; grid-template-columns: 40px auto auto; grid-template-rows: 1fr 1fr; column-gap: 5px; align-items: center; justify-content: start; height: 48px; padding: 2px 7px 2px 3px; background: none; border-radius: 4px; text-align: left; font-size: 14px; line-height: 1.2; }
+.shelf img { grid-row: 1 / 3; width: 46px; height: 46px; margin: -8px 0 0 -4px; filter: drop-shadow(0 2px 2px #2a171088); transition: transform .15s; pointer-events: none; }
+.shelf strong { grid-column: 2 / 4; align-self: end; }
+.shelf .cost { grid-column: 2; grid-row: 2; align-self: start; }
+#dock .shelf small { grid-column: 3; grid-row: 2; align-self: start; font-size: 13px; }
+.shelf button:hover:not(:disabled) img, .shelf .on img { transform: translateY(-4px) scale(1.1); }
+.shelf .on { background: #2a171099; }
+#btnRain, #btnWave { position: relative; border-radius: 0; height: 66px; padding: 7px 8px 12px; line-height: 1.2; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 9px), 0 100%); }
+#btnRain { width: 78px; background: linear-gradient(#ffc93c 0 4px, #0000 4px), #2f5d73; overflow: hidden; }
+#btnRain img { display: none; }
 #btnRain strong, #btnRain small { position: relative; color: var(--text); }
 #btnRain .fill { position: absolute; inset: 0; background: #16252ecc; transform: scaleY(0); transform-origin: top; }
-#btnRain.armed { background: linear-gradient(#ffc93c 0 6px, #0000 6px), #d2691f; }
-#btnWave { width: 132px; background: linear-gradient(#ffc93c 0 6px, #0000 6px), linear-gradient(90deg, #a81d2b, #d2293a 30%, #b9202f 62%, #d2293a); }
-#btnWave strong { font: 400 21px/1.25 var(--head); }
+#btnRain.armed { background: linear-gradient(#ffc93c 0 4px, #0000 4px), #d2691f; }
+#btnWave { width: 118px; background: linear-gradient(#ffc93c 0 4px, #0000 4px), linear-gradient(90deg, #a81d2b, #d2293a 30%, #b9202f 62%, #d2293a); }
+#btnWave strong { font: 400 18px/1.2 var(--head); }
 #btnWave small { color: #ffdcd4; }
-#btnWave:disabled { background: linear-gradient(#a8895a 0 6px, #0000 6px), #6d4048; }
-#next { position: absolute; right: 0; bottom: calc(100% + 34px); padding: 5px 16px; font-size: 14px; }
+#btnWave:disabled { background: linear-gradient(#a8895a 0 4px, #0000 4px), #6d4048; }
+#next { position: absolute; right: 0; bottom: calc(100% + 10px); padding: 5px 16px; font-size: 14px; }
 
 .screen { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 24px calc(24px + 5vw); background: linear-gradient(90deg, #2c1a26e8, #2c1a26a0 42%, #2c1a2600 72%); }
 .screen h1, .screen h2 { margin: 0; font: 400 clamp(60px, 11vw, 132px)/.98 var(--head); }
@@ -95,13 +98,17 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
 .screen li b { color: var(--text); margin-right: 8px; }
 .intro #top, .intro #dock, .ended #dock, .ended #panel { display: none; }
 
-@media (max-width: 960px) {
-  #dock { flex-wrap: wrap; row-gap: 34px; column-gap: 8px; }
-  #dock .shelf { flex: 1; } .shelf button { flex: 1; width: auto; height: 80px; padding-top: 28px; }
-  .shelf img { width: 60px; height: 60px; margin-left: -30px; top: -32px; }
-  #upgrades { order: 9; flex-basis: 100% !important; }
-  #btnRain, #btnWave { height: 90px; }
-  #btnRain { width: 76px; padding-top: 4px; } #btnRain img { width: 36px; height: 36px; margin-top: 2px; } #btnWave { width: 112px; } #btnWave strong { font-size: 18px; }
+@media (max-width: 1099px) { #dock { gap: 7px; } #dock .shelf small { display: none; } .shelf button { padding-right: 5px; } }
+@media (max-width: 920px) {
+  /* 좁은 화면: 그림과 값만. 이름은 누르면 알림으로 나온다 */
+  #dock { gap: 5px; }
+  .shelf { flex: 1 1 0; padding: 3px 2px; gap: 0; } #builds { flex-grow: 3; } #upgrades { flex-grow: 4; }
+  .shelf button { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 0; min-width: 0; height: 54px; padding: 0 0 2px; }
+  .shelf strong { display: none !important; }
+  .shelf img { width: 36px; height: 36px; margin: -6px 0 0; }
+  .shelf .cost { font-size: 13px; gap: 3px; align-self: center; } .shelf .cost::before { width: 8px; height: 8px; }
+  #btnRain, #btnWave { flex: none; }
+  body:has(#toast.on) #next { visibility: hidden; } /* 알림과 같은 자리를 쓴다 */
 }
 @media (max-width: 600px) {
   #top { flex-wrap: wrap; gap: 6px; }
@@ -109,20 +116,17 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
   .stat b { font-size: 17px; }
   .stat.gate { order: 5; } .stat.gate .bar { width: 100px; }
   #top nav { gap: 4px; } #top nav button { min-width: 40px; min-height: 40px; }
-  #boss { top: calc(106px + var(--t)); } #toast { top: calc(152px + var(--t)); font-size: 15px; width: max-content; }
-  #dock { column-gap: 6px; } .shelf { padding: 4px; }
-  .shelf button { font-size: 13px; } #dock .shelf small { font-size: 12px; letter-spacing: -.03em; }
-  #btnRain { width: 66px; } #btnWave { width: 88px; padding-inline: 2px; } #btnWave strong { font-size: 16px; }
+  #boss { top: calc(106px + var(--t)); } #toast { font-size: 15px; width: max-content; }
+  #dock { left: calc(5px + var(--l)); right: calc(5px + var(--r)); gap: 4px; }
+  #btnRain { width: 50px; padding-inline: 0; } #btnWave { width: 62px; padding-inline: 1px; }
+  #dock #btnRain strong { font-size: 14px; } #dock #btnRain small, #dock #btnWave small { font-size: 12px; letter-spacing: -.04em; }
+  #btnWave strong { font-size: 15px; white-space: normal !important; } #btnWave:not(:disabled) small { display: none; }
   .screen { background: linear-gradient(#2c1a26d9, #2c1a2690 60%, #2c1a26d0); }
 }
 @media (max-height: 480px) {
-  #dock { flex-wrap: nowrap; } #dock .shelf { flex: none; } #upgrades { flex-basis: auto !important; order: 0; }
-  .shelf button { width: 62px; height: 58px; padding-top: 18px; font-size: 13px; } .shelf small { display: none !important; } .shelf img { width: 44px; height: 44px; margin-left: -22px; top: -22px; }
-  #btnRain, #btnWave { height: 70px; } #btnRain img { display: none; }
   .screen h1 { font-size: 52px; } .screen ul { display: none; } .screen p { margin: 10px 0 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 @media (min-width: 1100px) {
   #boss { top: calc(8px + var(--t)); left: 510px; right: 224px; width: auto; max-width: 460px; margin: 0 auto; transform: none; }
-  #toast { top: calc(66px + var(--t)); }
 }

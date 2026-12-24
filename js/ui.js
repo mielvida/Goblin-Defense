@@ -13,13 +13,13 @@ export class UI {
     const item = (parent, id, name, title, act) => {
       const b = document.createElement('button');
       b.innerHTML = '<img alt="" draggable="false"><strong></strong><small></small><span class="cost"></span>';
-      b.children[0].src = icons[id]; b.children[1].textContent = name; b.title = title; b.onclick = act;
+      b.children[0].src = icons[id]; b.children[1].textContent = name; b.title = title; b.setAttribute('aria-label', title); b.onclick = act;
       $(parent).append(b);
       return { id, b, desc: b.children[2], cost: b.children[3] };
     };
     this.upgrades = Object.entries(C.UPGRADES).map(([key, u], i) => ({ key, u, ...item('upgrades', key, u.name, `${u.name} (${i + 1})`, () => this.game.upgrade(key)) }));
     this.builds = [['archer', '궁수탑', '비탈에'], ['ballista', '쇠뇌탑', '비탈에'], ['wall', '방벽', '길 위에']]
-      .map(([id, name, where], i) => { const it = item('builds', id, name, `${name} (${i + 5})`, () => this.onBuild(id)); it.desc.textContent = where; return it; });
+      .map(([id, name, where], i) => { const it = item('builds', id, name, `${name} (${i + 5})`, () => this.onBuild(id)); it.b.title += `, ${where}`; return it; });
     $('rainIcon').src = icons.rain;
     this.floats = Array.from({ length: 16 }, () => { const b = document.createElement('b'); $('floats').append(b); return { el: b, t: 9 }; });
   }
@@ -95,7 +95,7 @@ export class UI {
     text($('wave'), g.endless || g.wave > C.WAVES.length ? String(g.wave) : `${g.wave}/${C.WAVES.length}`);
     for (const { key, u, b, desc, cost } of this.upgrades) {
       const l = g.levels[key], c = g.upgradeCost(key);
-      text(desc, u.unit[0] + u.value(l) + (c === null ? '' : `→${u.value(l + 1)}`) + u.unit[1]);
+      text(desc, u.value(l) + (c === null ? '' : `→${u.value(l + 1)}`));
       text(cost, c === null ? '최대' : String(c));
       toggle(b, 'poor', c !== null && c > g.gold); b.disabled = c === null;
     }

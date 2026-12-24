@@ -13,7 +13,7 @@ const FOG = '#e9b48f';
 
 // 두 시점 모두 "이 점들이 화면에 들어오게" 거리를 맞춘다
 const VIEWS = {
-  front: { dir: [0.1, 0.5, 1], fov: 34, look: [0, 16, 10], fit: [[-32, 10, 34], [33, 5, 47], [-34, 2, 54], [0, 57, -34], [-15, 48, -23], [15, 48, -23], [0, 0, 56]] },
+  front: { dir: [0.1, 0.5, 1], fov: 34, look: [0, 16, 10], fit: [[-32, 10, 34], [33, 5, 47], [-34, 2, 54], [0, 53, -34], [-15, 46, -23], [15, 46, -23], [0, 0, 55]] },
   wall:  { dir: [0, 1, -0.74], fov: 46, top: 0.7, look: [0, 16, 10], fit: [[-24, 20, 14], [27, 14, 24], [-30, 8, 36], [30, 4, 47], [18, 32, -10], [-18, 32, -10], [0, 45, -23], [0, 0, 55]] },
 };
 
@@ -190,9 +190,11 @@ export class View {
     const V = VIEWS[name], cam = new THREE.PerspectiveCamera(V.fov, this.aspect, 1, 900);
     if (this.aspect < 0.8) cam.fov = V.fov + 12;
     cam.updateProjectionMatrix();
-    const dir = new THREE.Vector3(...V.dir).normalize(), look = new THREE.Vector3(...V.look);
+    // 세로 화면은 위아래가 남으므로 더 내려다보아 굽이 사이를 벌린다
+    const dir = new THREE.Vector3(...V.dir); if (this.aspect < 0.8 && name === 'front') dir.y = 0.85; dir.normalize();
+    const look = new THREE.Vector3(...V.look);
     const portrait = this.aspect < 0.8;
-    const top = portrait ? 0.7 : V.top || 0.9, bottom = portrait ? -0.46 : -0.6;
+    const top = portrait ? 0.7 : V.top || 0.93, bottom = -1 + (2 * 86) / this.height; // 아래 선반이 차지하는 높이
     let lo = 30, hi = 420;
     for (let i = 0; i < 26; i++) {
       const d = (lo + hi) / 2;
@@ -215,7 +217,8 @@ export class View {
     const w = innerWidth, h = innerHeight;
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
-    this.aspect = w / h; this.width = w; this.height = h;
+    this.aspect = w / h; this.boost = this.aspect < 0.8 ? 1.2 : 1; // 세로 화면은 산이 멀어지므로 고블린을 조금 더 키운다
+    this.width = w; this.height = h;
     this.frames = { front: this.frame('front'), wall: this.frame('wall') };
     this.from = this.to = this.frames[this.mode]; this.blend = 1; this.clampPan();
   }
@@ -405,7 +408,7 @@ export class View {
       if (g.dead) continue;
       let o = this.meshes.get(g.id);
       if (!o) { o = K.makeGoblin(g.type); o.userData.punch = 0; o.rotation.y = Math.atan2(g.pos.tx, g.pos.tz); this.scene.add(o); this.meshes.set(g.id, o); }
-      const u = o.userData, size = g.def.size;
+      const u = o.userData, size = g.def.size * this.boost;
       g.phase += dt * (g.state === 'attack' ? 7 : (g.speed * 2.1) / size);
       const w = Math.sin(g.phase);
       o.position.set(g.pos.x, g.pos.y, g.pos.z);

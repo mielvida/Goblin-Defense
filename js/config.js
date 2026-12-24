@@ -3,12 +3,12 @@
 export const START_GOLD = 150;
 
 export const GOBLINS = {
-  grunt:  { name: '고블린',       hp: 30,   speed: 3.7, dps: 7,  gold: 5,   armor: 0, size: 1.5,  radius: 0.9 },
-  runner: { name: '날쌘 고블린',  hp: 18,   speed: 6.2, dps: 5,  gold: 4,   armor: 0, size: 1.3, radius: 0.8 },
-  shield: { name: '방패 고블린',  hp: 62,   speed: 3.1, dps: 9,  gold: 8,   armor: 5, size: 1.6, radius: 1.0 },
-  bomber: { name: '폭탄 고블린',  hp: 36,   speed: 4.0, dps: 0,  gold: 8,   armor: 0, size: 1.5,  radius: 0.9, blast: 90 },
-  ogre:   { name: '오우거',       hp: 420,  speed: 2.5, dps: 32, gold: 40,  armor: 3, size: 2.6,  radius: 1.6, boss: true },
-  king:   { name: '고블린 왕',    hp: 1500, speed: 2.2, dps: 48, gold: 250, armor: 5, size: 3.3,  radius: 2.0, boss: true },
+  grunt:  { name: '고블린',       hp: 30,   speed: 3.7, dps: 7,  gold: 5,   armor: 0, size: 1.95,  radius: 0.9 },
+  runner: { name: '날쌘 고블린',  hp: 18,   speed: 6.2, dps: 5,  gold: 4,   armor: 0, size: 1.7, radius: 0.8 },
+  shield: { name: '방패 고블린',  hp: 62,   speed: 3.1, dps: 9,  gold: 8,   armor: 5, size: 2.05, radius: 1.0 },
+  bomber: { name: '폭탄 고블린',  hp: 36,   speed: 4.0, dps: 0,  gold: 8,   armor: 0, size: 1.9,  radius: 0.9, blast: 90 },
+  ogre:   { name: '오우거',       hp: 420,  speed: 2.5, dps: 32, gold: 40,  armor: 3, size: 3.1,  radius: 1.6, boss: true },
+  king:   { name: '고블린 왕',    hp: 1500, speed: 2.2, dps: 48, gold: 250, armor: 5, size: 3.9,  radius: 2.0, boss: true },
 };
 
 // 한 묶음 = [종류, 마릿수, 간격(초), 시작 시각(초)]
