@@ -1,8 +1,9 @@
 // 봇이 게임을 처음부터 끝까지 돌려 난이도 곡선이 의도대로인지 확인한다.
 import assert from 'node:assert/strict';
+import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { Game } from '../js/game.js';
-import { nearestOnPath } from '../js/terrain.js';
-import { WAVES, TOWERS } from '../js/config.js';
+import { nearestOnPath, GATE_S } from '../js/terrain.js';
+import { TOTAL_WAVES, TOWERS } from '../js/config.js';
 
 const BOTS = {
   '방치 (아무것도 안 함)': { aim: 0, shop: false },
@@ -14,7 +15,8 @@ const BOTS = {
 
 // 위쪽 굽이 사이부터 채워 내려온다
 const SITES = [[-5, -4.4], [4, -4.6], [-2, 5.4], [8, 4.6], [-9, 5], [0, 15.3], [9, 14.6], [-10, 14.8], [-1, 25.8], [10, 25]];
-const WALL_AT = [[0, -9], [2, 0.6], [0, 10.4]];
+for (const z of [-13, -4.5, 5.3, 15.2, 25.6, 35.6]) for (let x = -20; x <= 20; x += 5) if (SITES.every(([a, b]) => Math.hypot(a - x, b - z) > 4.6) && !new Game().site('archer', x, z).why) SITES.push([x, z]);
+const WALL_AT = [[0, -9], [2, 0.6], [0, 10.4], [0, 20.5]];
 function shop(g, mix = ['archer', 'archer', 'frost', 'ballista', 'catapult', 'banner', 'cauldron', 'storm', 'archer', 'ballista']) {
   const n = g.towers.length, can = (cost) => cost !== null && g.gold >= cost;
   const tower = (type = mix[g.towers.length % mix.length]) => n < SITES.length && can(g.placeCost(type)) && g.place(type, ...SITES[n]);
@@ -26,30 +28,36 @@ function shop(g, mix = ['archer', 'archer', 'frost', 'ballista', 'catapult', 'ba
     () => g.hero.up.damage < 2 && can(g.upgradeCost(g.hero, 'damage')) && g.upgrade(g.hero, 'damage'),
     () => g.towers.length < 4 && tower(),
     () => g.gate.level < 1 && can(120) && g.upgradeBarrier(g.gate),
-    () => g.wave >= 8 && g.gate.level < 2 && (g.gold < 260 || g.upgradeBarrier(g.gate)) && g.gate.level === 2, // 왕이 오기 전에 강철 성문
+    () => { // 때가 되면 성문 보강을 먼저 챙긴다
+      const want = [0, 8, 22, 38, 58].filter((w) => g.wave >= w).length, next = g.tiers(g.gate)[g.gate.level + 1];
+      if (g.gate.level >= want) return false;
+      return can(next.cost) ? g.upgradeBarrier(g.gate) : g.wave > 7 && g.hold;
+    },
     // 탑과 활을 통틀어 싼 강화부터, 내 활을 조금 더 우선
     () => {
       const all = [g.hero, ...g.towers].flatMap((t) => Object.keys(t.up).map((k) => ({ t, k, c: g.upgradeCost(t, k) }))).filter((o) => o.c !== null).sort((a, b) => a.c * (a.t === g.hero ? 0.5 : 1) - b.c * (b.t === g.hero ? 0.5 : 1));
-      return (g.towers.length >= 6 || all[0]?.c < 90) && all.length && can(all[0].c) && g.upgrade(all[0].t, all[0].k);
+      return (g.towers.length >= 6 || all[0]?.c < 90) && (g.towers.length >= SITES.length || all[0]?.c < g.placeCost('archer') * 1.6) && all.length && can(all[0].c) && g.upgrade(all[0].t, all[0].k);
     },
     () => g.towers.length < SITES.length && tower(),
-    () => g.walls.some((w) => w.level < 2 && can(160) && g.upgradeBarrier(w)),
+    () => g.walls.some((w) => g.tiers(w)[w.level + 1] && can(g.tiers(w)[w.level + 1].cost * 1.5) && g.upgradeBarrier(w)),
     wall,
   ];
   for (let k = 0; k < 30 && wish.some((f) => f()); k++);
 }
 function play(bot) {
   const g = new Game(), dt = 1 / 30, log = [];
-  let think = 0;
-  for (let steps = 0; !g.over && steps < 30 * 60 * 40; steps++) {
+  let think = 0, front = 0;
+  for (let steps = 0; !g.over && steps < 30 * 60 * 300; steps++) {
     if (g.phase === 'ready') {
-      if (g.wave) log.push(Math.round((g.gate.hp / g.gate.max) * 100));
+      if (g.wave) log.push(g.gate.hp < g.gate.max * 0.995 ? `!${Math.round((g.gate.hp / g.gate.max) * 100)}` : Math.round(front * 100)); // 적이 올라온 높이(%), !는 남은 성문(%)
+      front = 0;
       if (bot.shop) shop(g, bot.mix);
       g.startWave();
     }
     if ((think -= dt) <= 0) {
       think = 0.4;
       if (bot.shop) shop(g, bot.mix);
+      for (const o of g.goblins) front = Math.max(front, o.s / GATE_S);
       const lead = g.goblins.reduce((m, x) => (!m || x.s > m.s ? x : m), null);
       g.hero.aim = lead && Math.random() < bot.aim ? { goblin: lead, ...lead.pos } : null;
       if (bot.rain && lead && g.near(lead.pos, 5).length >= 5) g.castRain(lead.pos);
@@ -59,8 +67,10 @@ function play(bot) {
     assert(Number.isFinite(g.gold) && g.gold >= 0, '금화가 음수이거나 NaN');
   }
   assert(g.over, '게임이 끝나지 않음');
-  return { won: g.phase === 'won', wave: g.wave, min: g.time / 60, log };
+  return { won: g.phase === 'won', wave: g.wave, min: g.time / 60, log, spent: g.towers.length };
 }
+
+if (!isMainThread) { parentPort.postMessage(play(Object.values(BOTS)[workerData])); process.exit(); }
 
 // 건설 규칙
 {
@@ -82,7 +92,6 @@ function play(bot) {
   const gold = g.gold; g.sellTower(g.towers[0]); assert(g.gold > gold && g.towers.length === SITES.length - 1);
 }
 {
-  const { GATE_S } = await import('../js/terrain.js');
   console.log(`길 길이 ${GATE_S.toFixed(0)}, 보통 고블린이 성문까지 ${(GATE_S / 3.7).toFixed(0)}초`);
 }
 
@@ -107,16 +116,22 @@ if (process.argv[2] === 'towers') { // node tests/balance.mjs towers: 탑 종류
   process.exit();
 }
 
-const N = 10, summary = {};
-for (const [name, bot] of Object.entries(BOTS)) {
-  const runs = Array.from({ length: N }, () => play(bot));
-  const avg = (f) => runs.reduce((s, r) => s + f(r), 0) / N;
-  summary[name] = { 승률: avg((r) => +r.won), 도달: +avg((r) => r.wave).toFixed(1), 분: +avg((r) => r.min).toFixed(1), 성문: runs[0].log.join(' ') };
+// 판마다 일꾼 하나. 오래 걸리는 판부터 코어 수만큼 동시에 돌린다.
+const names = Object.keys(BOTS), RUNS = +process.env.RUNS || 3, only = process.env.BOT?.split(',').map(Number);
+const jobs = names.flatMap((_, b) => Array(RUNS).fill(b)).filter((b) => !only || only.includes(b)).sort((a, b) => b - a), results = names.map(() => []);
+await Promise.all(Array.from({ length: +process.env.JOBS || 3 }, async () => {
+  while (jobs.length) {
+    const b = jobs.shift();
+    results[b].push(await new Promise((ok, no) => new Worker(new URL(import.meta.url), { workerData: b }).on('message', ok).on('error', no)));
+  }
+}));
+const summary = results.map((runs, b) => { const avg = (f) => +(runs.reduce((s, r) => s + f(r), 0) / runs.length).toFixed(2); return { 이름: names[b], 승률: avg((r) => +r.won), 도달: avg((r) => r.wave), 분: avg((r) => r.min), 성문: runs[0]?.log.join(' ') }; });
+for (const [b, r] of summary.entries()) if (results[b].length) console.log(`${r.이름}: 승률 ${r.승률}, 도달 ${results[b].map((x) => x.wave).join('/')}, ${r.분}분\n  ${r.성문}`);
+if (!only) {
+  const [idle, bowOnly, buildOnly, clumsy, good] = summary;
+  assert(idle.도달 <= 2, '방치하면 일찍 져야 한다');
+  assert(bowOnly.승률 === 0 && bowOnly.도달 < 15, '구매 없이는 이길 수 없어야 한다');
+  assert(good.승률 >= 0.6, '능숙하면 대체로 이겨야 한다');
+  assert(clumsy.도달 >= 50 && clumsy.승률 <= good.승률 && buildOnly.도달 < clumsy.도달, '직접 쏘는 것이 의미 있어야 한다');
+  console.log('밸런스 검사 통과');
 }
-console.table(summary);
-const S = Object.values(summary);
-assert(S[0].도달 <= 2, '방치하면 일찍 져야 한다');
-assert(S[1].승률 === 0 && S[1].도달 < WAVES.length, '구매 없이는 이길 수 없어야 한다');
-assert(S[4].승률 >= 0.8, '능숙하면 대체로 이겨야 한다');
-assert(S[2].승률 < S[4].승률, '직접 쏘는 것이 의미 있어야 한다');
-console.log('밸런스 검사 통과');

@@ -118,7 +118,8 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
   .stat { padding: 0 11px; height: 40px; gap: 6px; }
   .stat b { font-size: 17px; }
   .stat.gate { order: 5; } .stat.gate .bar { width: 100px; }
-  #top nav { gap: 4px; } #top nav button { min-width: 40px; min-height: 40px; }
+  #top { gap: 6px 4px; } #top nav { gap: 3px; } #top nav button { min-width: 36px; min-height: 40px; }
+  .stat:not(.gate) { padding: 0 8px; gap: 5px; } .stat:not(.gate) b { font-size: 16px; }
   #boss { top: calc(106px + var(--t)); } #toast { font-size: 15px; width: max-content; }
   #dock { left: calc(5px + var(--l)); right: calc(5px + var(--r)); gap: 4px; }
   /* 휴대폰: 선반이 맨 아랫줄 전체를 쓰고 깃발은 그 위 오른쪽에 */
@@ -128,7 +129,7 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
   #toast { bottom: calc(150px + var(--b)); } body:has(#toast.on) #next { visibility: visible; }
   #btnRain { width: 58px; padding-inline: 0; } #btnWave { width: 78px; padding-inline: 1px; }
   #dock #btnRain strong { font-size: 14px; } #dock #btnRain small, #dock #btnWave small { font-size: 12px; letter-spacing: -.04em; }
-  #btnWave strong { font-size: 15px; white-space: normal !important; word-break: keep-all; } #btnWave:not(:disabled) small { display: none; }
+  #btnWave strong { font-size: 15px; white-space: normal !important; word-break: keep-all; } #btnWave:not(:disabled):not(.auto) small { display: none; } #btnWave.auto strong { font-size: 13px; line-height: 1.1; }
   .screen { background: linear-gradient(#2c1a26d9, #2c1a2690 60%, #2c1a26d0); }
 }
 @media (max-height: 480px) {
@@ -136,5 +137,5 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 @media (min-width: 1100px) {
-  #boss { top: calc(8px + var(--t)); left: 510px; right: 224px; width: auto; max-width: 460px; margin: 0 auto; transform: none; }
+  #boss { top: calc(8px + var(--t)); left: 580px; right: 285px; width: auto; max-width: 460px; margin: 0 auto; transform: none; }
 }

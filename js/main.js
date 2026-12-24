@@ -1,8 +1,9 @@
 import { Game } from './game.js';
 import { View } from './view.js';
 import { UI } from './ui.js';
-import { WAVES, TOWERS } from './config.js';
+import { TOTAL_WAVES, TOWERS, chapterOf, retryAid } from './config.js';
 import { SUMMIT, GATE_Z } from './terrain.js';
+import * as save from './save.js';
 import * as audio from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +14,8 @@ const ICON = {
 };
 
 let game = new Game(), view, ui, started = false, paused = false, speed = 1, armed = false, building = null, muted = false;
-let pointer = null, holding = false, shownEnd = null;
+let pointer = null, holding = false, shownEnd = null, auto = false, autoLeft = 0, saved = null;
+const AUTO_WAIT = 6; // 자동 시작까지 기다리는 초
 
 try {
   view = new View($('scene'), game);
@@ -41,22 +43,46 @@ const buildSite = () => { const p = view.pick(pointer.x, pointer.y - (pointer.to
 function setPaused(p) { paused = p; $('btnPause').innerHTML = p ? ICON.play : ICON.pause; $('btnPause').classList.toggle('on', p); if (p) ui.toast('일시정지', 1.2); }
 function setMute(m) { muted = m; audio.setMuted(m); $('btnSound').innerHTML = m ? ICON.mute : ICON.sound; }
 function setSpeed(s) { speed = s; $('btnSpeed').textContent = s + '×'; $('btnSpeed').classList.toggle('on', s > 1); }
-function start() { if (started) return; started = true; document.body.classList.remove('intro'); $('intro').hidden = true; audio.unlock(); ui.toast('탑을 골라 산비탈에 세우세요. 세운 탑이나 성문 위 궁수를 누르면 강화합니다', 4.5); }
-function restart() {
-  game = new Game(); view.reset(game); ui.reset(game);
-  shownEnd = null; armed = holding = false; building = null; setPaused(false);
-  $('result').hidden = true; document.body.classList.remove('ended');
+function start(from) {
+  if (started) return;
+  // 새 판이면 첫 공세를 시작할 때까지 예전 기록이 남아 있다
+  if (from) swap(from);
+  started = true; document.body.classList.remove('intro'); $('intro').hidden = true; audio.unlock(); ui.toast(from ? `공세 ${game.wave + 1}부터 이어서 합니다` : '탑을 골라 산비탈에 세우세요. 세운 탑이나 성문 위 궁수를 누르면 강화합니다', 4.5);
 }
+// 다른 판으로 갈아 끼운다
+function swap(next) {
+  game = next; view.reset(game); ui.reset(game);
+  shownEnd = null; armed = holding = false; building = null; setPaused(false);
+  $('result').hidden = true; document.body.classList.remove('ended'); autoLeft = AUTO_WAIT;
+}
+function restart() { swap(new Game()); }
+function retry() { const g = game.retry(); if (!g) return restart(); swap(g); save.store(g.save()); ui.toast(`성문을 고치고 지원금 ${retryAid(g.wave + 1)}을 받았습니다`, 3.4); }
+function setAuto(a) { auto = a; autoLeft = AUTO_WAIT; $('btnAuto').classList.toggle('on', a); $('btnAuto').setAttribute('aria-pressed', a); }
+// 저장된 판이 있으면 첫 화면에서 이어서 할 수 있다
+function offer(rec) {
+  if (started || !rec || (saved && saved.at >= rec.at)) return;
+  saved = rec; const g = Game.load(rec.game), has = !!g && (g.wave > 0 || g.towers.length > 0);
+  $('btnLoad').hidden = !has; $('btnPlay').classList.toggle('alt', has);
+  if (has) { $('btnLoad').textContent = `이어서 하기 (공세 ${g.wave + 1})`; $('btnLoad').onclick = () => start(g); }
+  if (ready) label();
+}
+let ready = false;
+const label = () => { $('btnPlay').disabled = false; $('btnPlay').textContent = $('btnLoad').hidden ? '성벽에 오르기' : '처음부터'; };
 $('btnPause').onclick = () => setPaused(!paused);
 $('btnSpeed').onclick = () => setSpeed(speed === 1 ? 2 : speed === 2 ? 3 : 1);
 $('btnSound').onclick = () => setMute(!muted);
 $('btnWave').onclick = () => { if (playing()) game.startWave(); };
 $('btnRain').onclick = toggleRain;
 ui.onBuild = chooseBuild;
-$('btnPlay').onclick = start;
+$('btnPlay').onclick = () => start();
+$('btnRetry').onclick = retry;
+$('btnAuto').onclick = () => { setAuto(!auto); if (started) ui.toast(auto ? '다음 공세를 자동으로 시작합니다' : '자동 시작을 껐습니다', 1.6); };
 $('btnAgain').onclick = restart;
-$('btnEndless').onclick = () => { game.continueEndless(); shownEnd = null; $('result').hidden = true; document.body.classList.remove('ended'); };
-setPaused(false); setMute(false); setSpeed(1);
+$('btnEndless').onclick = () => { game.continueEndless(); save.store(game.save()); autoLeft = AUTO_WAIT; shownEnd = null; $('result').hidden = true; document.body.classList.remove('ended'); };
+setPaused(false); setMute(false); setSpeed(1); setAuto(false);
+offer(save.local());
+// 이 기기에 기록이 없으면 계정의 기록을 잠깐 기다린다
+const cloud = save.remote().then(offer), waited = saved ? null : Promise.race([cloud, new Promise((ok) => setTimeout(ok, 4000))]);
 
 const canvas = $('scene');
 const touches = new Map();
@@ -117,6 +143,7 @@ addEventListener('keydown', (e) => {
   if (k === 'Space') { if (e.target.closest?.('button')) return; e.preventDefault(); if (playing()) game.startWave(); }
   else if (k === 'KeyQ') toggleRain();
   else if (k === 'KeyP') setPaused(!paused);
+  else if (k === 'KeyA') $('btnAuto').click();
   else if (k === 'KeyM') setMute(!muted);
   else if (k === 'Escape') { armed = false; setBuilding(null); ui.close(); }
   else if (/^Digit[1-8]$/.test(k)) chooseBuild([...Object.keys(TOWERS), 'wall'][k.at(-1) - 1]);
@@ -136,8 +163,9 @@ function handle(e) {
     case 'build': case 'repair': case 'sold': audio.play('build'); break;
     case 'upgrade': audio.play('upgrade'); break;
     case 'poor': audio.play('poor', 0.15); ui.poor(); break;
-    case 'wave': audio.play('wave'); ui.toast(`공세 ${e.wave}. ${e.note}`, 3.4); break;
-    case 'cleared': audio.play('upgrade'); ui.toast(`막아냈습니다. 보상 금화 ${e.bonus}`); break;
+    case 'wave': audio.play('wave'); save.store(game.checkpoint);
+      ui.toast(`${e.chapter ? `제${chapterOf(e.wave) + 1}장 ${e.chapter}. ` : ''}공세 ${e.wave}. ${e.note}`, e.chapter ? 4.6 : 3.4); break;
+    case 'cleared': audio.play('upgrade'); autoLeft = AUTO_WAIT; if (game.phase !== 'lost') save.store(game.save()); ui.toast(`막아냈습니다. 보상 금화 ${e.bonus}`); break;
     case 'won': case 'lost': audio.play(e.type); break;
   }
 }
@@ -147,7 +175,9 @@ function showEnd() {
   ui.close(); document.body.classList.add('ended');
   $('result').querySelector('h2').textContent = won ? '산을 지켜냈다' : '성문이 무너졌다';
   $('result').querySelector('p').textContent = `공세 ${game.wave}${won ? '까지 모두 막고' : '에서'} 고블린 ${game.kills}마리를 쓰러뜨렸습니다.`
-    + (won || game.wave > WAVES.length ? '' : ' 방벽 앞에 고블린을 모아 놓고 화살비를 떨어뜨려 보세요.');
+    + (won ? '' : ` 이 공세부터 다시 도전하면 성문을 고치고 지원금 ${retryAid(game.wave)}을 받습니다.`);
+  $('btnRetry').hidden = won; if (!won) $('btnRetry').textContent = `공세 ${game.wave} 다시 도전`;
+  $('btnAgain').classList.toggle('alt', !won); $('btnAgain').textContent = '처음부터';
   $('btnEndless').hidden = !won;
   $('result').hidden = false;
 }
@@ -163,6 +193,7 @@ function tick(now) {
   game.hero.aim = holding ? aim : null;
   if (started && !paused) {
     acc += dt * speed;
+    if (auto && game.phase === 'ready' && game.wave > 0 && !building && !ui.selected && (autoLeft -= dt) <= 0) game.startWave();
     while (acc >= STEP) { game.update(STEP); acc -= STEP; sim += STEP; }
   }
   for (const e of game.events.splice(0)) handle(e);
@@ -177,10 +208,10 @@ function tick(now) {
   if (!hover && !(ui.selected && !show)) view.showReticle(show ? aim : null, armed ? 5.4 : aim?.goblin ? 1.2 * aim.goblin.def.size : 1);
   // 게임이 끝난 뒤에도 남은 효과는 마저 재생한다
   view.render(dt, game.over ? dt : sim, clock, !started);
-  ui.update(sim || (game.over ? dt : 0), { armed, building });
+  ui.update(sim || (game.over ? dt : 0), { armed, building, auto: auto && game.wave > 0 ? autoLeft : 0 });
   if (game.over && shownEnd !== game.phase) { endDelay += dt; if (endDelay > 1.4) showEnd(); } else endDelay = 0;
 }
-requestAnimationFrame((t) => { prev = t; tick(t); $('btnPlay').disabled = false; $('btnPlay').textContent = '성벽에 오르기'; });
+requestAnimationFrame((t) => { prev = t; tick(t); Promise.resolve(waited).then(() => { ready = true; label(); }); });
 
 // 자동 테스트와 디버깅용
 Object.defineProperty(window, 'goblin', { value: { get game() { return game; }, view } });

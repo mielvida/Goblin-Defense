@@ -4,6 +4,8 @@ import { renderIcons } from './models.js';
 
 const $ = (id) => document.getElementById(id);
 const text = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+// 큰 금액은 짧게: 12345 → 1.2만
+export const coin = (n) => (n < 10000 ? String(Math.floor(n)) : `${(Math.floor(n / 1000) / 10).toFixed(n < 1e6 ? 1 : 0)}만`);
 const toggle = (el, c, on) => el.classList.toggle(c, !!on);
 
 const SIGN_ICON = { 'catapult.damage': 'rock', 'frost.damage': 'damage', 'cauldron.fire': 'flame', 'storm.damage': 'bolt' };
@@ -49,7 +51,7 @@ export class UI {
         panel.append(b); this.signs.push({ b, value, cost });
       };
       if (t.up) {
-        const n = (v) => String(+v.toFixed(v < 1 ? 2 : 1));
+        const n = (v) => (v >= 10000 ? coin(v) : String(+v.toFixed(v < 1 ? 2 : v < 100 ? 1 : 0)));
         for (const [k, u] of Object.entries(C.UPGRADES[t.type])) {
           sign(SIGN_ICON[t.type + '.' + k] || k, u.name, () => { const l = t.up[k]; return `${u.unit}${/[+-]$/.test(u.unit) ? '' : ' '}${n(u.value(l))}${l < u.max ? '→' + n(u.value(l + 1)) : ''}${u.suffix}`; }, () => g.upgradeCost(t, k), () => g.upgrade(t, k));
         }
@@ -71,12 +73,12 @@ export class UI {
     }
     for (const { b, value, cost } of this.signs) {
       const c = cost();
-      text(b.children[2], value()); text(b.children[3], c === null ? (t.up ? '최대' : '멀쩡함') : String(c));
+      text(b.children[2], value()); text(b.children[3], c === null ? (t.up ? '최대' : '멀쩡함') : coin(c));
       toggle(b, 'poor', c !== null && c > g.gold); toggle(b, 'full', c === null); b.disabled = c === null;
     }
     const boost = t.kind === 'tower' && t.type !== 'banner' ? g.aura(t.pos, 'damage') : 0;
     text(panel.firstChild, this.nameOf(t) + (boost ? ` (군기 +${boost}%)` : ''));
-    if (t.kind === 'tower') text(this.sell, `철거 +${Math.round(t.spent * C.SELL_RATE)}`);
+    if (t.kind === 'tower') text(this.sell, `철거 +${coin(t.spent * C.SELL_RATE)}`);
     // 팻말 사이 빈칸의 중심이 건물 중심에 오도록 놓는다
     const an = this.view.anchor(t), p = this.view.project(an, an.h * 0.5), w = panel.offsetWidth, h = panel.offsetHeight;
     const first = this.signs[0].b, last = this.signs.at(-1).b, mid = (first.offsetTop + last.offsetTop + last.offsetHeight) / 2;
@@ -88,31 +90,31 @@ export class UI {
   float(pos, msg) { const f = this.floats.reduce((a, b) => (a.t > b.t ? a : b)); f.t = 0; f.pos = { ...pos }; f.el.textContent = msg; }
   poor() { const e = $('gold'); e.classList.remove('no'); void e.offsetWidth; e.classList.add('no'); }
 
-  update(dt, { armed, building }) {
+  update(dt, { armed, building, auto }) {
     const g = this.game;
-    text($('gold'), String(Math.floor(g.gold)));
+    text($('gold'), coin(g.gold));
     text($('gateName'), C.GATES[g.gate.level].name);
     text($('gateHp'), String(Math.ceil(g.gate.hp)));
     $('gateBar').style.transform = `scaleX(${g.gate.hp / g.gate.max})`;
-    text($('wave'), g.endless || g.wave > C.WAVES.length ? String(g.wave) : `${g.wave}/${C.WAVES.length}`);
+    text($('wave'), g.endless || g.wave > C.TOTAL_WAVES ? String(g.wave) : `${g.wave}/${C.TOTAL_WAVES}`);
     for (const { id, b, cost } of this.builds) {
       const c = g.placeCost(id);
-      text(cost, String(c)); toggle(b, 'poor', c > g.gold); toggle(b, 'on', building === id);
+      text(cost, coin(c)); toggle(b, 'poor', c > g.gold); toggle(b, 'on', building === id);
     }
     const rain = $('btnRain'), k = g.rainCooldown / C.RAIN.cooldown;
     rain.firstElementChild.style.transform = `scaleY(${k})`;
     toggle(rain, 'armed', armed); rain.disabled = k > 0;
     text($('rainText'), armed ? '위치 선택' : k > 0 ? `${Math.ceil(g.rainCooldown)}초` : '준비됨');
     const ready = g.phase === 'ready', left = g.goblins.length + g.queue.length;
-    $('btnWave').disabled = !ready;
+    $('btnWave').disabled = !ready; toggle($('btnWave'), 'auto', auto > 0);
     text($('btnWave').children[0], ready ? `공세 ${g.wave + 1} 시작` : '전투 중');
-    text($('btnWave').children[1], ready ? '스페이스' : `남은 적 ${left}`);
+    text($('btnWave').children[1], !ready ? `남은 적 ${left}` : auto > 0 ? `${Math.ceil(auto)}초 뒤 자동` : '스페이스');
     $('next').hidden = !ready;
     if (ready && this.nextFor !== g.wave + 1 + '/' + g.endless) {
       this.nextFor = g.wave + 1 + '/' + g.endless;
-      const sum = {};
-      for (const [type, n] of g.waveDef(g.wave + 1).groups) sum[type] = (sum[type] || 0) + n;
-      $('next').textContent = '다음: ' + Object.entries(sum).map(([type, n]) => `${C.GOBLINS[type].name} ${n}`).join(', ');
+      const sum = {}, def = g.waveDef(g.wave + 1);
+      for (const [type, n] of def.groups) sum[type] = (sum[type] || 0) + n;
+      $('next').textContent = (def.trait ? `다음(${def.trait.name}): ` : '다음: ') + Object.entries(sum).map(([type, n]) => `${C.GOBLINS[type].name} ${n}`).join(', ');
     }
     const boss = g.goblins.filter((x) => x.def.boss).sort((a, b) => b.max - a.max)[0];
     $('boss').hidden = !boss;

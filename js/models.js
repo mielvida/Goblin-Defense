@@ -9,6 +9,8 @@ export const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
 export const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 export const cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n);
 export const cone = (r, h, n = 8) => new THREE.ConeGeometry(r, h, n);
+// 변이 앞을 보는 사각뿔. 돌린 다음에 누르면 마름모로 틀어지므로 모양 자체를 미리 돌려 둔다.
+export const pyramid = (r, h) => new THREE.ConeGeometry(r, h, 4).rotateY(Math.PI / 4);
 export const ball = (r, d = 1) => new THREE.IcosahedronGeometry(r, d);
 
 // parts: [geometry, color, [x,y,z], [rx,ry,rz], [sx,sy,sz]]
@@ -41,12 +43,16 @@ const LOOK = {
   bomber: { skin: '#6fb83c', dark: '#467f25', cloth: '#5d3377' },
   ogre:   { skin: '#6f8f5a', dark: '#4b6540', cloth: '#51352a' },
   king:   { skin: '#4f9a2c', dark: '#33691a', cloth: '#8e1f34' },
+  wolf:   { skin: '#7fae3a', dark: '#4c4650', cloth: '#7d4a2a' },
+  shaman: { skin: '#5aa58a', dark: '#33695a', cloth: '#4b3a86' },
+  iron:   { skin: '#5a8a3a', dark: '#4a505e', cloth: '#59616f' },
+  lord:   { skin: '#4a4552', dark: '#2f2b38', cloth: '#a8321f' },
 };
 const goblinGeo = {};
 function goblinParts(type) {
   if (goblinGeo[type]) return goblinGeo[type];
-  const L = LOOK[type], big = type === 'ogre' || type === 'king', hw = big ? 0.8 : 1;
-  const body = [
+  const L = LOOK[type], big = type === 'ogre' || type === 'king' || type === 'lord', hw = big ? 0.8 : 1;
+  let body = [
     [cyl(0.36, 0.52, 0.85, 7), L.cloth, [0, 0.95, 0]],
     [cyl(0.54, 0.54, 0.13, 7), '#2b1a14', [0, 0.78, 0]],
     [ball(0.58), L.skin, [0, 1.72, 0.06], [0, 0, 0], [1.12 * hw, 0.88 * hw, hw]],
@@ -73,14 +79,39 @@ function goblinParts(type) {
     [ball(0.74), '#26222e', [0, 2.8, 0]], [cyl(0.17, 0.17, 0.2, 6), '#6b6478', [0, 3.52, 0]], [ball(0.16, 0), '#ff7a1a', [0, 3.76, 0]],
     [cyl(0.1, 0.1, 1.15, 5), L.skin, [0.56, 1.85, 0], [0, 0, -0.18]], [cyl(0.1, 0.1, 1.15, 5), L.skin, [-0.56, 1.85, 0], [0, 0, 0.18]]);
   if (big) {
-    club(1.25, type === 'king' ? '#3b3440' : '#6b4327');
+    club(1.25, type === 'ogre' ? '#6b4327' : '#3b3440');
     body.push([ball(0.56), L.skin, [0, 1.05, 0.12], [0, 0, 0], [1.15, 0.9, 1]], [ball(0.28, 0), '#8d6b4a', [0.55, 1.35, 0]], [ball(0.28, 0), '#8d6b4a', [-0.55, 1.35, 0]]);
   }
   if (type === 'king') {
     body.push([box(1.05, 1.35, 0.1), L.cloth, [0, 0.95, -0.52], [0.18, 0, 0]], [cyl(0.45, 0.4, 0.22, 8), '#ffc93c', [0, 2.2, 0]]);
     for (let i = 0; i < 6; i++) body.push([cone(0.1, 0.34, 4), '#ffc93c', [Math.sin(i * 1.047) * 0.4, 2.44, Math.cos(i * 1.047) * 0.4]]);
   }
-  const leg = [[cyl(0.13, 0.12, 0.5, 5), L.dark, [0, -0.22, 0]], [box(0.24, 0.14, 0.42), '#3a251b', [0, -0.45, 0.09]]];
+  if (type === 'lord') {
+    body.push([box(1.25, 1.5, 0.1), L.cloth, [0, 0.9, -0.54], [0.18, 0, 0]], [ball(0.17, 0), '#ff5a1f', [0.2, 1.86, 0.44]], [ball(0.17, 0), '#ff5a1f', [-0.2, 1.86, 0.44]], [box(0.5, 0.09, 0.12), '#ff7a1a', [0, 1.42, 0.44]]);
+    for (const s of [-1, 1]) {
+      body.push([cone(0.2, 0.75, 5), '#e9dcc6', [s * 0.42, 2.3, 0], [0, 0, -s * 0.75]], [cone(0.12, 0.6, 5), '#e9dcc6', [s * 0.76, 2.72, 0], [0, 0, s * 0.25]]);
+      body.push([ball(0.4, 0), '#2b2730', [s * 0.62, 1.42, 0]], ...[-0.18, 0.12].map((z) => [cone(0.1, 0.45, 4), '#ff7a1a', [s * 0.72, 1.8, z], [0, 0, -s * 0.4]]));
+    }
+    for (let i = 0; i < 5; i++) body.push([box(0.07, 0.34, 0.05), '#ff7a1a', [-0.3 + i * 0.15, 1.05 + (i % 2) * 0.16, 0.64], [0, 0, (i % 2 ? 1 : -1) * 0.5]]);
+  }
+  if (type === 'iron') {
+    arm.push([cyl(0.06, 0.06, 1.7, 5), '#5b3820', [0, -0.52, 0.35], [Math.PI / 2, 0, 0]], [cyl(0.42, 0.42, 0.1, 7), '#dfe4ea', [0, -0.52, 1.05], [0, 0, Math.PI / 2]]);
+    body.push([cyl(0.5, 0.62, 0.8, 8), '#8b93a3', [0, 1.02, 0]], [cyl(0.66, 0.7, 0.86, 8), '#7a8292', [0, 1.86, 0]], [cone(0.66, 0.4, 8), '#9aa2b2', [0, 2.48, 0]], [box(0.72, 0.13, 0.12), '#17131c', [0, 1.9, 0.63]],
+      [ball(0.09, 0), '#ffe04a', [0.2, 1.9, 0.7]], [ball(0.09, 0), '#ffe04a', [-0.2, 1.9, 0.7]], [box(0.1, 0.5, 0.75), '#b3202c', [0, 2.72, -0.05]], [ball(0.32, 0), '#9aa2b2', [0.62, 1.35, 0]], [ball(0.32, 0), '#9aa2b2', [-0.62, 1.35, 0]]);
+  }
+  if (type === 'shaman') {
+    arm.push([cyl(0.06, 0.07, 2.5, 5), '#6b4327', [0, -0.15, 0.25]], [ball(0.26), '#efe5d0', [0, 1.2, 0.25]], [ball(0.07, 0), '#8dff9a', [0.1, 1.24, 0.47]], [ball(0.07, 0), '#8dff9a', [-0.1, 1.24, 0.47]], [cone(0.08, 0.35, 4), '#efe5d0', [0.2, 1.45, 0.25], [0, 0, -0.6]], [cone(0.08, 0.35, 4), '#efe5d0', [-0.2, 1.45, 0.25], [0, 0, 0.6]]);
+    body.push([cyl(0.4, 0.78, 1.05, 8), L.cloth, [0, 0.72, 0]], [cyl(0.8, 0.8, 0.1, 8), '#c9a23c', [0, 0.24, 0]]);
+    for (let i = -2; i <= 2; i++) body.push([cone(0.13, 0.95, 4), ['#d2293a', '#ffc93c', '#8a6be0'][Math.abs(i)], [i * 0.24, 2.5 - Math.abs(i) * 0.1, -0.12], [-0.15, 0, -i * 0.26]]);
+  }
+  if (type === 'wolf') { // 늑대 위에 올라탄 고블린. 다리는 늑대의 것이다.
+    arm.push([cyl(0.05, 0.05, 2.1, 5), '#8a5a34', [0, -0.45, 0.6], [Math.PI / 2, 0, 0]], [cone(0.13, 0.45, 4), '#dfe4ea', [0, -0.45, 1.8], [Math.PI / 2, 0, 0]]);
+    const fur = '#6d6673', fur2 = '#8f8794';
+    body = body.map(([g, c, [x, y, z], r, k]) => [g, c, [x, y + 0.55, z - 0.15], r, k]);
+    body.push([ball(0.55), fur, [0, 0.95, 0.35], [0, 0, 0], [0.9, 0.95, 1.15]], [ball(0.46), fur, [0, 0.9, -0.65], [0, 0, 0], [0.9, 0.9, 1.4]], [ball(0.4), fur2, [0, 1.3, 1.1], [0, 0, 0], [0.95, 0.9, 1.05]], [box(0.32, 0.26, 0.55), fur2, [0, 1.17, 1.55]], [ball(0.1, 0), '#17131c', [0, 1.26, 1.84]],
+      [cone(0.14, 0.4, 4), fur, [0.22, 1.7, 1], [-0.2, 0, -0.15]], [cone(0.14, 0.4, 4), fur, [-0.22, 1.7, 1], [-0.2, 0, 0.15]], [ball(0.08, 0), '#ffb03a', [0.19, 1.42, 1.42]], [ball(0.08, 0), '#ffb03a', [-0.19, 1.42, 1.42]], [cone(0.2, 1.1, 5), fur2, [0, 1.15, -1.6], [-2, 0, 0]]);
+  }
+  const leg = type === 'wolf' ? [-0.75, 0.55].flatMap((z) => [[cyl(0.13, 0.09, 0.62, 5), '#5a5460', [0, -0.18, z]], [box(0.2, 0.12, 0.3), '#4a4450', [0, -0.46, z + 0.05]]]) : [[cyl(0.13, 0.12, 0.5, 5), L.dark, [0, -0.22, 0]], [box(0.24, 0.14, 0.42), '#3a251b', [0, -0.45, 0.09]]];
   return (goblinGeo[type] = { body: merge(body), arm: merge(arm), leg: merge(leg) });
 }
 export function makeGoblin(type) {
@@ -112,14 +143,14 @@ export function makeCastle() {
   crenel(p, 9.8, 9.1, zf + 1.9);
   // 본성
   const k = zf - 11;
-  p.push([box(11, 15, 8), STONE, [0, 6.5, k]], [box(12, 0.8, 9), STONE2, [0, 14.2, k]], [cone(7.8, 7, 4), ROOF, [0, 18, k], [0, Math.PI / 4, 0], [1, 1, 0.8]],
+  p.push([box(11, 15, 8), STONE, [0, 6.5, k]], [box(12, 0.8, 9), STONE2, [0, 14.2, k]], [pyramid(9, 6.4), ROOF, [0, 17.8, k], [0, 0, 0], [1, 1, 0.77]],
     [cyl(1.9, 1.9, 21, 8), STONE, [7, 9, k + 2]], [cone(2.6, 5, 8), ROOF, [7, 22, k + 2]], [cyl(1.5, 1.5, 17, 8), STONE, [-7, 7, k + 2]], [cone(2.1, 4, 8), ROOF, [-7, 17.4, k + 2]]);
   const castle = mesh(p);
   const lit = [];
   for (const x of [-3, 0, 3]) lit.push([box(0.9, 1.9, 0.2), '#ffcf6b', [x, 11.4, k + 4.05]]);
   lit.push([box(0.6, 1.2, 0.2), '#ffcf6b', [7, 15.5, k + 3.95]], [box(0.5, 1, 0.2), '#ffcf6b', [-7, 12.5, k + 3.55]]);
   castle.add(mesh(lit, glow));
-  for (const x of [-3.4, 3.4]) castle.add(mesh([[box(1.5, 3.6, 0.12), '#b3202c', [x, 4.6, zf + 2.08]], [cone(1.06, 0.8, 4), '#b3202c', [x, 2.5, zf + 2.08], [Math.PI, Math.PI / 4, 0], [1, 1, 0.08]], [ball(0.42, 0), '#ffc93c', [x, 5, zf + 2.16], [0, 0, 0], [1, 1, 0.3]]]));
+  for (const x of [-3.4, 3.4]) castle.add(mesh([[box(1.5, 3.6, 0.12), '#b3202c', [x, 4.6, zf + 2.08]], [pyramid(1.06, 0.8), '#b3202c', [x, 2.4, zf + 2.08], [Math.PI, 0, 0], [1, 1, 0.08]], [ball(0.42, 0), '#ffc93c', [x, 5, zf + 2.16], [0, 0, 0], [1, 1, 0.3]]]));
   return castle;
 }
 export function makeFlag(color = '#d2293a') {
@@ -129,10 +160,12 @@ export function makeFlag(color = '#d2293a') {
   return m;
 }
 export function makeGate(level) {
-  const p = [], c = ['#7b4d2c', '#6a4228', '#59616f'][level], band = ['#4a3020', '#8790a0', '#c9a23c'][level];
+  const p = [], c = ['#7b4d2c', '#6a4228', '#59616f', '#2f2b38', '#8a2436', '#1f6b62'][level], band = ['#4a3020', '#8790a0', '#c9a23c', '#aab2c0', '#ffc93c', '#ffc93c'][level];
   for (let i = 0; i < 5; i++) p.push([box(0.84, 5.6, 0.5), i % 2 ? c : new THREE.Color(c).multiplyScalar(0.86), [-1.76 + i * 0.88, 2.8, 0]]);
   for (const y of [1, 2.9, 4.8]) p.push([box(4.4, 0.36, 0.7), band, [0, y, 0]]);
   if (level) for (const y of [1, 2.9, 4.8]) for (const x of [-1.7, -0.6, 0.6, 1.7]) p.push([cone(0.2, 0.5, 5), band, [x, y, 0.5], [Math.PI / 2, 0, 0]]);
+  if (level > 3) p.push([ball(0.75, 0), band, [0, 3.9, 0.35], [0, 0, 0], [1, 1, 0.35]], [ball(0.4, 0), level > 4 ? '#8dffe0' : '#ff5a4a', [0, 3.9, 0.62]]);
+  if (level > 4) for (let i = 0; i < 12; i++) p.push([cone(0.34, 0.5, 4), i % 2 ? '#2f8f80' : '#277a6e', [-1.6 + (i % 4) * 1.06, 1.5 + Math.floor(i / 4) * 0.65 + (i > 7 ? 1 : 0), 0.28], [Math.PI, 0, 0], [1, 1, 0.4]]);
   return mesh(p);
 }
 export function makeWall(level) {
@@ -141,11 +174,12 @@ export function makeWall(level) {
     for (let i = 0; i < 8; i++) { const x = -2.7 + i * 0.77, h = 2.4 + (i % 3) * 0.25; p.push([cyl(0.36, 0.38, h, 6), i % 2 ? '#8a5a34' : '#7a4d2b', [x, h / 2, 0]], [cone(0.36, 0.7, 6), '#c79763', [x, h + 0.35, 0]]); }
     p.push([box(6, 0.28, 0.25), '#5b3820', [0, 1.6, 0.42]], [box(6, 0.28, 0.25), '#5b3820', [0, 0.8, 0.42]]);
   } else {
-    const c = level === 1 ? '#a89d94' : '#5d6675', d = level === 1 ? '#8f857d' : '#495160';
+    const c = ['', '#a89d94', '#5d6675', '#3a3644', '#d8c7ae'][level], d = ['', '#8f857d', '#495160', '#2b2735', '#b9a489'][level];
     p.push([box(6.2, 2.7, 1.3), c, [0, 1.35, 0]]);
     for (let i = 0; i < 9; i++) p.push([box(1.2, 0.45, 1.42), d, [-2.4 + (i * 1.7) % 5, 0.4 + (i % 4) * 0.62, 0]]);
     for (let i = 0; i < 4; i++) p.push([box(0.95, 0.8, 1.3), c, [-2.6 + i * 1.73, 3.1, 0]]);
-    if (level === 2) for (let i = 0; i < 6; i++) for (const s of [-1, 1]) p.push([cone(0.2, 1.1, 5), '#dfe4ea', [-2.5 + i, 1.7, s * 1.1], [s * Math.PI / 2, 0, 0]]);
+    if (level === 4) for (let i = 0; i < 4; i++) p.push([pyramid(0.8, 0.7), '#2f5d73', [-2.6 + i * 1.73, 3.85, 0]], [box(0.7, 1.3, 0.1), '#b3202c', [-2.6 + i * 1.73, 1.75, 0.76]], [ball(0.16, 0), '#ffc93c', [-2.6 + i * 1.73, 1.95, 0.84]]);
+    if (level === 2 || level === 3) for (let i = 0; i < 6; i++) for (const s of [-1, 1]) p.push([cone(0.2, 1.1, 5), '#dfe4ea', [-2.5 + i, 1.7, s * 1.1], [s * Math.PI / 2, 0, 0]]);
   }
   return mesh(p);
 }
@@ -165,7 +199,7 @@ export function makeTower(type, level) {
   p.push([cyl(1.95, 2.35, 4.4, 8), '#9a8276', [0, -1.75, 0]], [cyl(2.1, 2.1, 0.3, 8), '#b8a497', [0, 0.45, 0]]);
   for (let i = 0; i < 6; i++) p.push([ball(0.5, 0), '#8b7369', [Math.sin(i * 1.05 + 0.4) * 2.1, -0.1 - (i % 3) * 0.7, Math.cos(i * 1.05 + 0.4) * 2.1]]);
   // 단계만큼 걸리는 깃발
-  for (let i = 0; i <= level; i++) { const x = (i - level / 2) * 0.75; p.push([box(0.5, 1, 0.08), '#d2293a', [x, h - 1, 1.62]], [cone(0.35, 0.4, 4), '#d2293a', [x, h - 1.6, 1.62], [Math.PI, Math.PI / 4, 0], [1, 1, 0.12]], [ball(0.13, 0), '#ffc93c', [x, h - 0.9, 1.68]]); }
+  for (let i = 0; i <= level; i++) { const x = (i - level / 2) * 0.75; p.push([box(0.5, 1, 0.08), '#d2293a', [x, h - 1, 1.62]], [pyramid(0.35, 0.4), '#d2293a', [x, h - 1.7, 1.62], [Math.PI, 0, 0], [1, 1, 0.12]], [ball(0.13, 0), '#ffc93c', [x, h - 0.9, 1.68]]); }
   const sides = type === 'archer' || type === 'banner' ? 6 : 8;
   const wide = { catapult: 1.25, cauldron: 1.15, storm: 0.82 }[type] || 1;
   p.push([cyl(1.35 * wide, 1.75 * wide, h, sides), main, [0, h / 2 - 0.3, 0]], [cyl(1.95 * wide, 1.45 * wide, 0.6, sides), STONE2, [0, h, 0]]);
@@ -203,7 +237,7 @@ export function makeTower(type, level) {
   } else if (type === 'banner') {
     const c = ['#d2293a', '#d2293a', '#8e1f34'][level], w = 1.9 + level * 0.25;
     p.push([cyl(0.11, 0.14, 5.6, 6), DARK, [0, h + 2.8, -0.5]], [cyl(0.09, 0.09, w + 0.7, 5), DARK, [0, h + 5.1, -0.35], [0, 0, Math.PI / 2]], [ball(0.32, 0), '#ffc93c', [0, h + 5.75, -0.5]],
-      [box(w, 2.9, 0.1), c, [0, h + 3.6, -0.25]], [box(w, 0.28, 0.14), '#ffc93c', [0, h + 4.9, -0.25]], [cone(w / 2 / 0.72, 0.9, 4), c, [0, h + 1.75, -0.25], [Math.PI, Math.PI / 4, 0], [1, 1, 0.05]], [new THREE.OctahedronGeometry(0.62), '#ffc93c', [0, h + 3.65, -0.18], [0, 0, 0], [1, 1.2, 0.2]]);
+      [box(w, 2.9, 0.1), c, [0, h + 3.6, -0.25]], [box(w, 0.28, 0.14), '#ffc93c', [0, h + 4.9, -0.25]], [pyramid(w / 2 / 0.72, 0.9), c, [0, h + 1.75, -0.25], [Math.PI, 0, 0], [1, 1, 0.05]], [new THREE.OctahedronGeometry(0.62), '#ffc93c', [0, h + 3.65, -0.18], [0, 0, 0], [1, 1.2, 0.2]]);
     head.add(mesh([[cyl(0.75, 0.62, 0.9, 9), '#8a3b2a', [0, 0.6, 1]], [cyl(0.78, 0.78, 0.12, 9), '#f0dfc2', [0, 1.1, 1]], [cyl(0.79, 0.79, 0.1, 9), '#ffc93c', [0, 0.95, 1]]]));
   }
   root.add(mesh(p));
@@ -247,7 +281,7 @@ export function renderIcons(size = 160) {
     fire: [mesh([...shaft(0.1, -0.2, 0.7), ...flame]), 0.2, 4.8],
     pierce: [mesh([...shaft(0.1, -0.2, 0.7, 1.4), [box(0.5, 1.9, 1.2), '#8a5a34', [-0.35, 0.25, 0], [0, 0, 0.7 - Math.PI / 2]]]), 0, 4.4],
     repair: [mesh([[cyl(0.16, 0.16, 2.8, 6), '#c79763', [0.1, -0.3, 0], [0, 0, 0.7]], [box(1.9, 0.85, 0.85), '#8b93a3', [-0.85, 0.85, 0], [0, 0, 0.7]]]), 0, 4.2],
-    wall1: [makeWall(1), 1.5, 7.4], wall2: [makeWall(2), 1.5, 7.4], gate1: [makeGate(1), 2.8, 7], gate2: [makeGate(2), 2.8, 7],
+    wall1: [makeWall(1), 1.5, 7.4], ...Object.fromEntries([2, 3, 4].map((l) => ['wall' + l, [makeWall(l), 1.5, 7.4]])), ...Object.fromEntries([1, 2, 3, 4, 5].map((l) => ['gate' + l, [makeGate(l), 2.8, 7]])),
     rain: [mesh([-1.3, -0.45, 0.45, 1.3].flatMap((x, i) => shaft(x, (i % 2) * 0.9 - 0.4, Math.PI - 0.25))), 0, 5],
   };
   const standing = /^(archer|ballista|catapult|frost|cauldron|storm|banner|wall|gate)/; // 비스듬히 내려다보고 그릴 것

@@ -1,6 +1,6 @@
 // three.js 렌더링. Game의 상태를 읽기만 한다.
 import * as THREE from 'three';
-import { baseRange } from './config.js';
+import { baseRange, CHAPTERS, chapterOf } from './config.js';
 import { heightAt, noise, smooth, SUMMIT, GATE_Z } from './terrain.js';
 import { HERO_POS } from './game.js';
 import * as K from './models.js';
@@ -12,8 +12,17 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FOG = '#e9b48f';
 
+// 장마다 바뀌는 하늘빛: 해, 하늘 반사광, 안개, 하늘 색조, 밝기, 등불
+const MOODS = Object.fromEntries(Object.entries({
+  sunset: ['#ffd9a0', 3.1, '#bfe0ee', 1.5, '#e9b48f', '#ffffff', 1.12, 0.2],
+  dusk:   ['#ffb184', 2.4, '#b9a6dc', 1.5, '#b77f86', '#c08a9c', 1.1, 0.34],
+  night:  ['#9dbcff', 1.75, '#6f8fd6', 1.55, '#34466e', '#2f4576', 1.28, 0.6],
+  dawn:   ['#ffd0c0', 2.6, '#c9d6f2', 1.6, '#dcb7bd', '#d9c3dc', 1.12, 0.26],
+  day:    ['#fff1d6', 3.3, '#cfeaf5', 1.7, '#cfdcd8', '#cfe6ee', 1.05, 0.12],
+}).map(([k, [sun, power, hemi, fill, fog, sky, exposure, lamp]]) => [k, { sun: new THREE.Color(sun), hemi: new THREE.Color(hemi), fog: new THREE.Color(fog), sky: new THREE.Color(sky), power, fill, exposure, lamp }]));
+
 // 이 점들이 모두 화면에 들어오도록 카메라 거리를 맞춘다
-const VIEW = { dir: [0.1, 0.56, 1], fov: 34, look: [0, 16, 10], fit: [[-32, 10, 34], [33, 5, 47], [-34, 2, 54], [0, 53, -34], [-15, 46, -23], [15, 46, -23], [0, 0, 55]] };
+const VIEW = { dir: [0.1, 0.56, 1], fov: 34, look: [0, 16, 10], fit: [[-32, 10, 34], [33, 5, 47], [-34, 2, 54], [0, 56, -34], [7, 58.5, -32], [-15, 46, -23], [15, 46, -23], [0, 0, 55]] };
 
 export class View {
   constructor(canvas, game) {
@@ -31,6 +40,7 @@ export class View {
     this.quality = 2;
     this.meshes = new Map();
     this.dying = [];
+    this.tinted = []; // 하늘빛을 따라가는 재질
     this.stuck = [];
     this.lights();
     this.sky();
@@ -45,14 +55,14 @@ export class View {
 
   // ── 무대 ──
   lights() {
-    this.scene.add(new THREE.HemisphereLight('#bfe0ee', '#a0694a', 1.5));
+    this.hemi = new THREE.HemisphereLight('#bfe0ee', '#a0694a', 1.5); this.scene.add(this.hemi);
     const sun = new THREE.DirectionalLight('#ffd9a0', 3.1);
     sun.position.set(-78, 92, 72); sun.target.position.set(0, 12, 14);
     sun.castShadow = true;
     sun.shadow.mapSize.set(3072, 3072);
     Object.assign(sun.shadow.camera, { left: -74, right: 74, top: 62, bottom: -62, near: 10, far: 260 });
     sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.12;
-    this.scene.add(sun, sun.target);
+    this.scene.add(sun, sun.target); this.sun = sun;
   }
   sky() {
     const g = new THREE.SphereGeometry(600, 24, 16), p = g.attributes.position, col = [];
@@ -63,7 +73,7 @@ export class View {
       col.push(c1.r, c1.g, c1.b);
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    this.scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false })));
+    const dome = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false })); this.scene.add(dome); this.tinted.push(dome.material);
     const halo = document.createElement('canvas'); halo.width = halo.height = 128;
     const hc = halo.getContext('2d'), hg = hc.createRadialGradient(64, 64, 6, 64, 64, 64); hg.addColorStop(0, '#fff2cfcc'); hg.addColorStop(0.35, '#ffdca055'); hg.addColorStop(1, '#ffd08a00'); hc.fillStyle = hg; hc.fillRect(0, 0, 128, 128);
     const shine = new THREE.Mesh(new THREE.PlaneGeometry(230, 230), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(halo), transparent: true, depthWrite: false, fog: false, toneMapped: false }));
@@ -76,6 +86,7 @@ export class View {
       for (let x = -460; x <= 460; x += 11) s.lineTo(x, h * (0.25 + noise(x * 0.018 + seed, seed) * 0.7 + noise(x * 0.07, seed) * 0.22) - 26);
       s.lineTo(460, -80);
       const m = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color, fog: false, toneMapped: false }));
+      this.tinted.push(m.material);
       m.position.z = z; this.scene.add(m);
     }
     this.clouds = Array.from({ length: 7 }, (_, i) => {
@@ -142,7 +153,7 @@ export class View {
     const dir = new THREE.Vector3(...V.dir); if (this.aspect < 0.8) dir.y = 0.85; dir.normalize();
     const look = new THREE.Vector3(...V.look);
     const portrait = this.aspect < 0.8;
-    const top = portrait ? 1 - 230 / this.height : 0.97, bottom = -1 + (2 * (this.width <= 600 ? 150 : 104)) / this.height; // 아래 선반이 차지하는 높이
+    const top = portrait ? 0.7 : this.height < 500 ? 0.7 : 0.95, bottom = -1 + (2 * (this.width <= 600 ? 146 : 92)) / this.height; // 아래 선반이 차지하는 높이
     let lo = 30, hi = 420;
     for (let i = 0; i < 26; i++) {
       const d = (lo + hi) / 2;
@@ -153,7 +164,7 @@ export class View {
         cam.position.copy(at).addScaledVector(dir, d); cam.lookAt(at); cam.updateMatrixWorld();
         minY = 9; maxY = -9; maxX = 0;
         for (const p of V.fit) { v1.set(...p).project(cam); minY = Math.min(minY, v1.y); maxY = Math.max(maxY, v1.y); maxX = Math.max(maxX, Math.abs(v1.x)); }
-        const off = maxY - top; // 성을 화면 위쪽에 붙이고 남는 자리는 아래로
+        const off = (maxY + minY) / 2 - (top + bottom) / 2 - Math.max(0, top - bottom - (maxY - minY)) * 0.12; // 가운데보다 조금 위
         at.addScaledVector(v2.set(0, 1, 0).applyQuaternion(cam.quaternion), off * d * Math.tan((cam.fov * Math.PI) / 360));
       }
       if (maxX > 0.97 || maxY - minY > top - bottom) lo = d; else hi = d;
@@ -256,6 +267,8 @@ export class View {
       if (o) { this.meshes.delete(e.goblin.id); this.dying.push({ o, t: 0, vx: rand(-3, 3), vz: rand(2, 6), spin: rand(4, 8), size: e.goblin.def.size }); }
       this.burst(at(e.goblin.pos, 1), e.goblin.def.boss ? 40 : 12, ['#5fae35', '#8fcf4a', '#ffc93c'], { size: 0.4 * e.goblin.def.size, speed: 5 * e.goblin.def.size });
       if (e.goblin.def.boss) this.shake = 0.8;
+    } else if (e.type === 'heal') {
+      for (const o of e.targets.slice(0, 6)) this.burst(at(o.pos, o.def.size * 1.6), 2, ['#8dff9a', '#d8ffe0'], { speed: 1.2, size: 0.32, life: 0.6, up: 5, gravity: -3 });
     } else if (e.type === 'boom') {
       this.burst(at(e.pos, 1), 46, ['#ff7a1a', '#ffc93c', '#5a4650', '#fff3d6'], { speed: 11, size: 0.8, life: 0.75, up: 11 }); this.shake = Math.max(this.shake, 0.6);
     } else if (e.type === 'splash') {
@@ -289,6 +302,16 @@ export class View {
       const o = e.kind === 'hero' ? this.hero : this.towers.get(e.tower)?.obj.userData.head;
       if (o) { o.getWorldPosition(v1); o.rotation.y = Math.atan2(e.to.x - v1.x, e.to.z - v1.z); o.userData.kick = 1; }
     }
+  }
+  // 장이 바뀌면 하늘과 햇빛이 천천히 따라간다
+  drawMood(dt) {
+    const name = CHAPTERS[chapterOf(this.game.wave || 1)][1], M = MOODS[name];
+    const n = (this.mood ??= { ...M, sun: M.sun.clone(), hemi: M.hemi.clone(), fog: M.fog.clone(), sky: M.sky.clone(), base: this.tinted.map((m) => m.color.clone()) }), k = Math.min(1, dt * 0.7);
+    for (const c of ['sun', 'hemi', 'fog', 'sky']) n[c].lerp(M[c], k);
+    for (const v of ['power', 'fill', 'exposure', 'lamp']) n[v] += (M[v] - n[v]) * k;
+    this.sun.color.copy(n.sun); this.sun.intensity = n.power; this.hemi.color.copy(n.hemi); this.hemi.intensity = n.fill;
+    this.scene.fog.color.copy(n.fog); this.renderer.toneMappingExposure = n.exposure; this.scenery.lampGlow.opacity = n.lamp / 4;
+    this.tinted.forEach((m, i) => m.color.copy(n.base[i]).multiply(n.sky).lerp(n.fog, i ? 0.35 : 0)); // 먼 산은 안개에 묻힌다
   }
   syncBuildings(dt) {
     const g = this.game;
@@ -360,6 +383,7 @@ export class View {
     this.adapt(dt);
     if (!this.quality && (this.tick = (this.tick ?? 0) + 1) % 3 === 0) this.renderer.shadowMap.needsUpdate = true;
     this.moveCamera(dt, t, intro);
+    this.drawMood(dt);
     this.syncBuildings(dt);
     this.drawGoblins(simDt);
     this.drawArrows(simDt);
@@ -387,9 +411,11 @@ export class View {
       if (g.state === 'attack') { u.arm.rotation.x = -1.4 + w * 1.1; u.legL.rotation.x = u.legR.rotation.x = 0; u.pose.rotation.x = 0.12 + w * 0.08; u.pose.position.y = 0; }
       else { u.legL.rotation.x = w * 0.85; u.legR.rotation.x = -w * 0.85; u.arm.rotation.x = -0.5 - w * 0.5; u.pose.position.y = Math.abs(Math.cos(g.phase)) * 0.16; u.pose.rotation.set(0.1, 0, w * 0.08); }
       if (g.type === 'bomber') u.arm.visible = false;
+      if (g.type === 'wolf' && g.state !== 'attack') { u.arm.rotation.x = -0.15; u.pose.position.y *= 2; u.pose.rotation.set(w * 0.09, 0, 0); }
+      if (g.type === 'shaman' && g.state !== 'attack') u.arm.rotation.x = -0.2 + w * 0.15;
       if (g.burn > 0 && Math.random() < dt * 14) this.burst({ x: g.pos.x, y: g.pos.y + size, z: g.pos.z }, 1, ['#ff7a1a', '#ffc93c'], { speed: 0.8, up: 5, gravity: -4, size: 0.4, life: 0.5 });
       if (g.hp < g.max && bars < 90) {
-        const W = 1.9 * Math.sqrt(size) * (g.def.boss ? 1.5 : 1), H = g.def.boss ? 0.5 : 0.34, k = Math.max(0, g.hp / g.max), y = g.pos.y + size * (g.type === 'bomber' ? 4.1 : 2.9);
+        const W = 1.9 * Math.sqrt(size) * (g.def.boss ? 1.5 : 1), H = g.def.boss ? 0.5 : 0.34, k = Math.max(0, g.hp / g.max), y = g.pos.y + size * ({ bomber: 4.1, wolf: 3.4, shaman: 3.5, iron: 3.4, lord: 3.4 }[g.type] || 2.9);
         this.barBack.setMatrixAt(bars, m4.compose(v1.set(g.pos.x, y, g.pos.z), quat, s1.set(W + 0.16, H + 0.16, 1)));
         this.barFill.setMatrixAt(bars, m4.compose(v1.set(g.pos.x, y, g.pos.z).addScaledVector(right, -W / 2), quat, s1.set(W * k, H, 1)));
         this.barFill.setColorAt(bars++, c1.set(g.burn > 0 ? '#ff9a2e' : '#f0483e'));

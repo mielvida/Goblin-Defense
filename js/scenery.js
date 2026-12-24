@@ -75,17 +75,15 @@ function groundMaterial(uniforms) {
         rock = mix(rock, uCol[4] * .8, smoothstep(.62, .78, mid.r) * .35);
         float steep = 1. - normalize(vN).y;
         vec3 col = mix(grass, rock, smoothstep(.17, .27, steep + (fine.g - .5) * .13));
-        // 길: 흙길 위에 닳은 포석, 바퀴 자국, 흐트러진 가장자리
-        float d = abs(vPath.y), edge = 2.75 + (fine.g - .5) * .55;
-        vec3 dirt = mix(uCol[7], uCol[8], mid.g) * (.8 + .4 * fine.b);
-        vec2 pave = texture2D(uPave, vec2(vPath.x, vPath.y) / 7.7).rg;
-        float worn = smoothstep(.2, .46, texture2D(uNoise, vec2(vPath.x * .021, vPath.y * .05)).r);
-        vec3 stone = mix(uCol[9], uCol[10], pave.r) * (.86 + .28 * fine.r);
-        vec3 road = mix(dirt, stone, pave.g * worn * .92);
-        road *= mix(.8, 1., smoothstep(.0, .42, abs(d - 1.15))) ;
-        road *= mix(1., .8, smoothstep(1.9, 2.8, d));
-        col = mix(col, dirt * .72, (1. - smoothstep(edge, edge + 1.1, d)) * .85);
-        col = mix(col, road, 1. - smoothstep(edge - .14, edge + .06, d));
+        // 길: 밝고 고르게 다져진 흙길. 바퀴 자국은 은은하게, 가장자리는 또렷하게
+        float d = abs(vPath.y), soft = texture2D(uNoise, vec2(vPath.x * .012, vPath.y * .05)).r;
+        vec3 dirt = mix(uCol[7], uCol[8], smoothstep(.25, .75, soft)) * (.94 + .1 * fine.b);
+        float rut = 1. - smoothstep(.2, .6, abs(d - 1.2));
+        vec3 road = dirt * (1. - .1 * rut) * (1. + .05 * (1. - smoothstep(.3, .8, d)));
+        road *= 1. - .16 * smoothstep(2.1, 2.75, d);
+        float rim = 2.75 + (mid.g - .5) * .25;
+        col = mix(col, dirt * .7, (1. - smoothstep(rim, rim + .75, d)) * .7);
+        col = mix(col, road, 1. - smoothstep(rim - .08, rim + .08, d));
         // 성 앞마당
         float yard = (1. - smoothstep(14.5, 16., abs(vW.x))) * (1. - smoothstep(-23.4, -22.6, vW.z)) * smoothstep(-41., -39., vW.z);
         vec2 yp = texture2D(uPave, vW.xz / 9.).rg;
@@ -117,7 +115,7 @@ export class Scenery {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aPath', new THREE.Float32BufferAttribute(path, 2));
     g.setIndex(idx); g.computeVertexNormals();
-    const cols = ['#6f7a35', '#8b8a3c', '#c08a33', '#d9a544', '#a8592c', '#5f4a4c', '#a98672', '#a57b50', '#c79c68', '#8d7f78', '#e2d3bd'].map((v) => new THREE.Color(v));
+    const cols = ['#6f7a35', '#8b8a3c', '#c08a33', '#d9a544', '#a8592c', '#5f4a4c', '#a98672', '#bb8c58', '#d2a672', '#8d7f78', '#e2d3bd'].map((v) => new THREE.Color(v));
     const mat = groundMaterial({ uNoise: { value: this.noise }, uPave: { value: pavingTexture() }, uCol: { value: cols } });
     const land = new THREE.Mesh(g, mat); land.receiveShadow = land.castShadow = true; this.scene.add(land);
     const pg = new THREE.PlaneGeometry(1600, 1600, 1, 1).rotateX(-Math.PI / 2);
@@ -197,15 +195,14 @@ export class Scenery {
     this.instances(K.merge([[K.cone(1.3, 2.4, 6), '#dfe5e1', [0, 1.6, 0]], [K.cone(0.9, 2, 6), W, [0, 2.9, 0]]]), far, { shadow: false, keep: true });
   }
   roadside() {
-    // 경계석
-    const curb = K.merge([[K.box(0.9, 0.5, 0.5), '#ffffff', [0, 0.14, 0], [0.06, 0.05, 0.04]], [K.box(0.74, 0.12, 0.38), '#fff8ee', [0, 0.42, 0], [0.03, 0.05, 0.06]]]);
+    // 길 가장자리에 가지런히 놓인 작은 돌. 사이사이 비워 둔다
+    const stone = K.merge([[K.ball(0.42, 1), '#ffffff', [0, 0.06, 0], [0, 0, 0], [1.25, 0.7, 0.9]]]);
     const stones = [];
-    for (const side of [-1, 1]) for (let s = 6; s < GATE_S - 3; s += rand(0.95, 1.2)) {
-      if (Math.random() < 0.1) continue;
-      const p = pathAt(s, side * rand(2.85, 3)); if (nearestOnPath(p.x, p.z).dist < 2.6) continue;
-      stones.push([p.x, heightAt(p.x, p.z), p.z, [rand(0.8, 1.12), rand(0.75, 1.3), rand(0.85, 1.2)], Math.atan2(-p.tz, p.tx) + rand(-0.14, 0.14), pickOne(['#cfc0ae', '#b9a998', '#a89a8e', '#dccdb8']), 0, rand(-0.07, 0.07)]);
+    for (const side of [-1, 1]) for (let s = 6; s < GATE_S - 3; s += rand(0.95, 1.15)) {
+      const p = pathAt(s, side * 3.02); if (noise(s * 0.07, side * 5) < 0.42 || nearestOnPath(p.x, p.z).dist < 2.8) continue;
+      stones.push([p.x, heightAt(p.x, p.z), p.z, rand(0.75, 1.1), Math.atan2(-p.tz, p.tx) + rand(-0.15, 0.15), pickOne(['#d8bf9c', '#c7ab88', '#cdb595'])]);
     }
-    this.instances(curb, stones, { keep: true });
+    this.instances(stone, stones);
     // 비탈 아래쪽 나무 울타리
     const posts = [], rails = [];
     let last = null;
@@ -223,11 +220,12 @@ export class Scenery {
     this.instances(K.merge([[K.cyl(0.12, 0.15, 1.7, 5), '#ffffff', [0, 0.5, 0]], [K.cone(0.14, 0.2, 5), '#fff3dc', [0, 1.44, 0]]]), posts);
     this.instances(K.merge([[K.box(0.1, 0.17, 1.08), '#ffffff']]), rails);
     // 등불
+    this.lampGlow = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false });
     const lamps = [];
     for (let s = 34; s < GATE_S - 8; s += 25) { const side = Math.round(s / 25) % 2 ? 3.7 : -3.7, p = pathAt(s, side); lamps.push([p.x, heightAt(p.x, p.z), p.z, 1.25, Math.atan2(-Math.sign(side) * -p.tz, -Math.sign(side) * p.tx), '#ffffff']); }
     this.instances(K.merge([[K.cyl(0.1, 0.15, 2.9, 5), '#5b3820', [0, 1.3, 0]], [K.box(0.11, 0.11, 0.95), '#5b3820', [0, 2.65, 0.35]], [K.cone(0.33, 0.24, 4), '#2b2730', [0, 2.52, 0.7], [0, 0.78, 0]], [K.box(0.36, 0.07, 0.36), '#2b2730', [0, 1.93, 0.7]]]), lamps);
     this.instances(K.merge([[K.box(0.3, 0.44, 0.3), '#ffd98a', [0, 2.18, 0.7]]]), lamps, { material: K.glow, shadow: false });
-    this.instances(K.merge([[K.ball(0.95, 2), '#ff9a3c', [0, 2.18, 0.7]]]), lamps, { material: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }), shadow: false });
+    this.instances(K.merge([0.45, 0.65, 0.85, 1.05, 1.25, 1.45].map((r) => [K.ball(r, 2), '#ff9a3c', [0, 2.18, 0.7]])), lamps, { material: this.lampGlow, shadow: false });
   }
   village() {
     // 산기슭 왼쪽의 밭과 마을
