@@ -115,7 +115,7 @@ export class Scenery {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aPath', new THREE.Float32BufferAttribute(path, 2));
     g.setIndex(idx); g.computeVertexNormals();
-    const cols = ['#6f7a35', '#8b8a3c', '#c08a33', '#d9a544', '#a8592c', '#5f4a4c', '#a98672', '#bb8c58', '#d2a672', '#8d7f78', '#e2d3bd'].map((v) => new THREE.Color(v));
+    const cols = ['#6f7a35', '#8b8a3c', '#c08a33', '#d9a544', '#a8592c', '#5f4a4c', '#a98672', '#8a5f3a', '#a5774b', '#8d7f78', '#e2d3bd'].map((v) => new THREE.Color(v));
     const mat = groundMaterial({ uNoise: { value: this.noise }, uPave: { value: pavingTexture() }, uCol: { value: cols } });
     const land = new THREE.Mesh(g, mat); land.receiveShadow = land.castShadow = true; this.scene.add(land);
     const pg = new THREE.PlaneGeometry(1600, 1600, 1, 1).rotateX(-Math.PI / 2);
@@ -200,7 +200,7 @@ export class Scenery {
     const stones = [];
     for (const side of [-1, 1]) for (let s = 6; s < GATE_S - 3; s += rand(0.95, 1.15)) {
       const p = pathAt(s, side * 3.02); if (noise(s * 0.07, side * 5) < 0.42 || nearestOnPath(p.x, p.z).dist < 2.8) continue;
-      stones.push([p.x, heightAt(p.x, p.z), p.z, rand(0.75, 1.1), Math.atan2(-p.tz, p.tx) + rand(-0.15, 0.15), pickOne(['#d8bf9c', '#c7ab88', '#cdb595'])]);
+      stones.push([p.x, heightAt(p.x, p.z), p.z, rand(0.75, 1.1), Math.atan2(-p.tz, p.tx) + rand(-0.15, 0.15), pickOne(['#b89c7a', '#a68a6a', '#ad9374'])]);
     }
     this.instances(stone, stones);
     // 비탈 아래쪽 나무 울타리
