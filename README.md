@@ -44,5 +44,6 @@ npm test         # 봇이 여러 판을 돌려 난이도를 검사
 - `js/terrain.js` 산과 길의 모양
 - `js/game.js` 게임 규칙. 화면과 무관해 Node에서도 돈다
 - `js/view.js`, `js/models.js` three.js 렌더링과 로우폴리 모델
+- `js/scenery.js` 배경: 땅과 길 셰이더, 강, 숲, 울타리, 등불, 마을
 - `js/ui.js`, `js/audio.js`, `js/main.js` HUD, 합성 효과음, 입력과 루프
 - `vendor/` three.js r186 (MIT)

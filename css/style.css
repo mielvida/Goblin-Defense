@@ -128,7 +128,7 @@ b, strong { font-weight: 700; font-variant-numeric: tabular-nums; }
   #toast { bottom: calc(150px + var(--b)); } body:has(#toast.on) #next { visibility: visible; }
   #btnRain { width: 58px; padding-inline: 0; } #btnWave { width: 78px; padding-inline: 1px; }
   #dock #btnRain strong { font-size: 14px; } #dock #btnRain small, #dock #btnWave small { font-size: 12px; letter-spacing: -.04em; }
-  #btnWave strong { font-size: 15px; white-space: normal !important; } #btnWave:not(:disabled) small { display: none; }
+  #btnWave strong { font-size: 15px; white-space: normal !important; word-break: keep-all; } #btnWave:not(:disabled) small { display: none; }
   .screen { background: linear-gradient(#2c1a26d9, #2c1a2690 60%, #2c1a26d0); }
 }
 @media (max-height: 480px) {

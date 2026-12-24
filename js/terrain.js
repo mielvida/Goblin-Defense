@@ -83,6 +83,9 @@ export function nearestOnPath(x, z) {
 
 export const edgeFade = (x, z) => Math.max(smooth(72, 93, Math.abs(x)), smooth(88, 110, z), smooth(-60, -74, z));
 
+// 오른쪽 평원을 흐르는 강
+export const riverX = (z) => 66 + Math.sin(z * 0.045) * 7 + Math.sin(z * 0.021 + 1) * 5;
+
 function rawHeight(x, z) {
   const m = mountain(x, z), near = nearestOnPath(x, z);
   const crag = (noise(x * 0.16, z * 0.16) - 0.45) * 4.5 + (noise(x * 0.5 + 9, z * 0.5) - 0.5) * 1.5;
@@ -91,6 +94,7 @@ function rawHeight(x, z) {
   // 성이 앉을 자리를 평평하게
   const e = Math.max(Math.abs(x) - 16, Math.abs(z + 31) - 9);
   h = lerp(SUMMIT, h, smooth(0, 5, e));
+  h = lerp(-2.6, h, smooth(4.2, 9.5, Math.abs(x - riverX(z))));
   // 격자 끝은 평원 높이로 내려 이음매를 감춘다
   return lerp(h, PLAIN_Y - 0.3, edgeFade(x, z));
 }

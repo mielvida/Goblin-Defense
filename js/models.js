@@ -16,7 +16,7 @@ export function merge(parts) {
   const pos = [], nor = [], col = [], c = new THREE.Color();
   for (const [geo, color, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1]] of parts) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    g.applyMatrix4(M.compose(V.set(...p), Q.setFromEuler(E.set(...r)), S.set(...s)));
+    g.applyMatrix4(M.compose(V.set(...p), Q.setFromEuler(E.set(r[0], r[1], r[2], r[3] || 'XYZ')), S.set(...s)));
     pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
     c.set(color);
     for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);

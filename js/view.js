@@ -1,9 +1,10 @@
 // three.js 렌더링. Game의 상태를 읽기만 한다.
 import * as THREE from 'three';
 import { baseRange } from './config.js';
-import { heightAt, noise, nearestOnPath, smooth, GRID, SUMMIT, GATE_Z, PLAIN_Y, edgeFade } from './terrain.js';
+import { heightAt, noise, smooth, SUMMIT, GATE_Z } from './terrain.js';
 import { HERO_POS } from './game.js';
 import * as K from './models.js';
+import { Scenery } from './scenery.js';
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), m4 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), s1 = new THREE.Vector3(), c1 = new THREE.Color();
 const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -12,7 +13,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FOG = '#e9b48f';
 
 // 이 점들이 모두 화면에 들어오도록 카메라 거리를 맞춘다
-const VIEW = { dir: [0.1, 0.5, 1], fov: 34, look: [0, 16, 10], fit: [[-32, 10, 34], [33, 5, 47], [-34, 2, 54], [0, 53, -34], [-15, 46, -23], [15, 46, -23], [0, 0, 55]] };
+const VIEW = { dir: [0.1, 0.56, 1], fov: 34, look: [0, 16, 10], fit: [[-32, 10, 34], [33, 5, 47], [-34, 2, 54], [0, 53, -34], [-15, 46, -23], [15, 46, -23], [0, 0, 55]] };
 
 export class View {
   constructor(canvas, game) {
@@ -27,13 +28,13 @@ export class View {
     this.scene.fog = new THREE.Fog(FOG, 100, 330);
     this.camera = new THREE.PerspectiveCamera(34, 1, 1, 900);
     this.shake = 0;
+    this.quality = 2;
     this.meshes = new Map();
     this.dying = [];
     this.stuck = [];
     this.lights();
     this.sky();
-    this.terrain();
-    this.scatter();
+    this.scenery = new Scenery(this.scene);
     this.castle();
     this.camp();
     this.pools();
@@ -63,6 +64,10 @@ export class View {
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     this.scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false })));
+    const halo = document.createElement('canvas'); halo.width = halo.height = 128;
+    const hc = halo.getContext('2d'), hg = hc.createRadialGradient(64, 64, 6, 64, 64, 64); hg.addColorStop(0, '#fff2cfcc'); hg.addColorStop(0.35, '#ffdca055'); hg.addColorStop(1, '#ffd08a00'); hc.fillStyle = hg; hc.fillRect(0, 0, 128, 128);
+    const shine = new THREE.Mesh(new THREE.PlaneGeometry(230, 230), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(halo), transparent: true, depthWrite: false, fog: false, toneMapped: false }));
+    shine.position.set(-105, 62, -419); this.scene.add(shine);
     const sun = new THREE.Mesh(new THREE.CircleGeometry(17, 32), new THREE.MeshBasicMaterial({ color: '#fff0c9', fog: false, toneMapped: false }));
     sun.position.set(-105, 62, -420); this.scene.add(sun);
     // 멀리 겹친 산맥
@@ -79,61 +84,6 @@ export class View {
       c.position.set(-150 + i * 48, 50 + (i * 17) % 32, -110 - (i * 29) % 60); this.scene.add(c);
       return c;
     });
-  }
-  terrain() {
-    const { x0, z0, nx, nz } = GRID, pos = [], col = [];
-    const C = Object.fromEntries(Object.entries({ grassA: '#b98a35', grassB: '#cf9f42', low: '#94883f', rock: '#8c7468', rockB: '#74605c', path: '#e3c592', pathB: '#cda873' }).map(([k, v]) => [k, new THREE.Color(v)]));
-    // 면마다 한 가지 색을 써서 길과 바위의 경계를 또렷하게 한다
-    const paint = (x, z) => {
-      const y = heightAt(x, z), n = noise(x * 0.3, z * 0.3);
-      const slope = Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2;
-      c1.copy(C.low).lerp(C.grassA, smooth(0, 11, y + n * 5)).lerp(C.grassB, n * 0.8);
-      c1.lerp(n > 0.5 ? C.rock : C.rockB, smooth(0.62, 1.0, slope + (n - 0.5) * 0.3));
-      const near = nearestOnPath(x, z);
-      if (z > -27 && near.dist < 2.7 + (n - 0.5) * 0.7) c1.copy(noise(x * 0.9, z * 0.9) > 0.6 ? C.pathB : C.path);
-      if (Math.abs(x) < 15 && z < -23 && z > -40) c1.lerp(C.pathB, 0.7);
-      c1.lerp(C.low, edgeFade(x, z));
-    };
-    const tri = (...p) => {
-      paint((p[0][0] + p[1][0] + p[2][0]) / 3, (p[0][1] + p[1][1] + p[2][1]) / 3);
-      for (const [x, z] of p) { pos.push(x, heightAt(x, z), z); col.push(c1.r, c1.g, c1.b); }
-    };
-    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
-      const x = x0 + i, z = z0 + j, a = [x, z], b = [x + 1, z], c = [x, z + 1], d = [x + 1, z + 1];
-      if ((i + j) % 2) { tri(a, c, b); tri(b, c, d); } else { tri(a, c, d); tri(a, d, b); }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.computeVertexNormals();
-    const m = new THREE.Mesh(g, K.solid); m.receiveShadow = m.castShadow = true;
-    this.scene.add(m);
-    const plain = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#94883f' }));
-    plain.position.y = PLAIN_Y; this.scene.add(plain);
-  }
-  scatter() {
-    const pine = K.merge([[K.cyl(0.18, 0.26, 1.2, 5), '#5a3a28', [0, 0.5, 0]], [K.cone(1.4, 2, 6), '#ffffff', [0, 1.8, 0]], [K.cone(1.1, 1.8, 6), '#ffffff', [0, 2.9, 0]], [K.cone(0.7, 1.5, 6), '#ffffff', [0, 3.9, 0]]]);
-    const oak = K.merge([[K.cyl(0.2, 0.32, 1.6, 5), '#5a3a28', [0, 0.7, 0]], [K.ball(1.35), '#ffffff', [0, 2.4, 0]], [K.ball(0.95), '#f0f0f0', [0.8, 1.95, 0.3]], [K.ball(0.8), '#f0f0f0', [-0.75, 2.1, -0.2]]]);
-    const rock = K.merge([[K.ball(0.9, 0), '#9a8276', [0, 0.25, 0], [0.4, 0.3, 0], [1.2, 0.8, 1]], [K.ball(0.5, 0), '#8b7369', [0.9, 0.1, 0.4]]]);
-    this.nature = []; // 건물을 세우면 그 자리의 나무와 바위를 치운다
-    const put = (geo, n, colors, size, minDist) => {
-      const m = new THREE.InstancedMesh(geo, K.solid, n); m.castShadow = m.receiveShadow = true;
-      let k = 0;
-      for (let tries = 0; k < n && tries < n * 30; tries++) {
-        const x = rand(-90, 90), z = rand(-56, 92), y = heightAt(x, z);
-        if (noise(x * 0.09 + 40, z * 0.09) < 0.42 && Math.random() < 0.8) continue;
-        if (nearestOnPath(x, z).dist < minDist || (Math.abs(x) < 20 && z < -17 && z > -45) || (z > 63 && Math.abs(x) < 34)) continue;
-        // 길 바로 앞의 큰 나무는 고블린을 가리므로 작게
-        const s = rand(...size) * (nearestOnPath(x, z - 3).dist < 3.5 ? 0.5 : 1);
-        m.setMatrixAt(k, m4.compose(v1.set(x, y - 0.15, z), q1.setFromAxisAngle(UP, rand(0, 6)), s1.set(s, s * rand(0.85, 1.2), s)));
-        this.nature.push({ m, k, x, z });
-        m.setColorAt(k++, c1.set(colors[Math.floor(Math.random() * colors.length)]));
-      }
-      m.count = k; this.scene.add(m);
-    };
-    put(pine, 300, ['#2f5b4c', '#3b6a50', '#28504a'], [0.75, 1.35], 4.2);
-    put(oak, 270, ['#d9602b', '#e58a2e', '#c23f2c', '#eab13c'], [0.7, 1.25], 4.4);
-    put(rock, 190, ['#ffffff', '#e8dcd4', '#d8ccc8'], [0.35, 1.3], 3.5);
   }
   castle() {
     const c = K.makeCastle(); c.position.y = SUMMIT; this.scene.add(c);
@@ -192,7 +142,7 @@ export class View {
     const dir = new THREE.Vector3(...V.dir); if (this.aspect < 0.8) dir.y = 0.85; dir.normalize();
     const look = new THREE.Vector3(...V.look);
     const portrait = this.aspect < 0.8;
-    const top = portrait ? 0.7 : 0.93, bottom = -1 + (2 * (this.width <= 600 ? 142 : 86)) / this.height; // 아래 선반이 차지하는 높이
+    const top = portrait ? 1 - 230 / this.height : 0.97, bottom = -1 + (2 * (this.width <= 600 ? 150 : 104)) / this.height; // 아래 선반이 차지하는 높이
     let lo = 30, hi = 420;
     for (let i = 0; i < 26; i++) {
       const d = (lo + hi) / 2;
@@ -203,7 +153,7 @@ export class View {
         cam.position.copy(at).addScaledVector(dir, d); cam.lookAt(at); cam.updateMatrixWorld();
         minY = 9; maxY = -9; maxX = 0;
         for (const p of V.fit) { v1.set(...p).project(cam); minY = Math.min(minY, v1.y); maxY = Math.max(maxY, v1.y); maxX = Math.max(maxX, Math.abs(v1.x)); }
-        const off = (minY + maxY) / 2 - (top + bottom) / 2;
+        const off = maxY - top; // 성을 화면 위쪽에 붙이고 남는 자리는 아래로
         at.addScaledVector(v2.set(0, 1, 0).applyQuaternion(cam.quaternion), off * d * Math.tan((cam.fov * Math.PI) / 360));
       }
       if (maxX > 0.97 || maxY - minY > top - bottom) lo = d; else hi = d;
@@ -263,9 +213,6 @@ export class View {
     if (what === 'wall') o.rotation.y = Math.atan2(site.pos.tx, site.pos.tz);
     this.ghostMat.color.set(site.why ? '#ff6a55' : '#ffffff'); this.ghostMat.emissive.set(site.why ? '#7a0f0f' : '#3a3a1a');
     this.showRange(what === 'wall' ? null : site.pos, what === 'wall' ? 0 : baseRange(what), site.why);
-  }
-  clearNature(p, r) {
-    for (const n of this.nature) if (!n.gone && Math.hypot(n.x - p.x, n.z - p.z) < r) { n.gone = new THREE.Matrix4(); n.m.getMatrixAt(n.k, n.gone); n.m.setMatrixAt(n.k, ZERO); n.m.instanceMatrix.needsUpdate = true; }
   }
   // ── 확대와 이동 (화면을 잘라 보는 방식이라 조준 계산은 그대로 맞는다) ──
   zoomAt(sx, sy, factor) {
@@ -330,7 +277,7 @@ export class View {
     } else if (e.type === 'sold') {
       this.burst(at(e.target.pos, 2), 30, ['#8a5a34', '#b3a698', '#cda873'], { speed: 6, size: 0.6, life: 0.9, up: 7 });
     } else if (e.type === 'build' || e.type === 'repair') {
-      if (e.target.kind === 'tower') this.clearNature(e.target.pos, 3.4);
+      if (e.target.kind === 'tower') this.scenery.clear(e.target.pos, 3.2);
       const p = e.target.kind === 'gate' ? { x: 0, y: SUMMIT + 1, z: GATE_Z + 3 } : at(e.target.pos, 1.4);
       this.burst(p, 20, ['#fff3d6', '#ffc93c', '#cda873'], { speed: 5, size: 0.42, up: 8 });
       this.pop = { target: e.target, t: 0 };
@@ -398,7 +345,20 @@ export class View {
   }
 
   // ── 프레임 ──
+  // 초당 38프레임을 못 채우면 화질을 한 단계씩 낮춘다
+  adapt(dt) {
+    if (this.quality === 0 || this.lockQuality) return;
+    this.pace = (this.pace ?? 0.016) * 0.97 + dt * 0.03;
+    if ((this.settle = (this.settle ?? 0) + 1) < 150 || this.pace < 1 / 38) return;
+    this.quality--; this.settle = 0; this.pace = 0.016;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.quality ? 1.4 : 1));
+    this.renderer.setSize(this.width, this.height, false);
+    for (const m of this.scenery.fine) m.visible = false;
+    if (!this.quality) this.renderer.shadowMap.autoUpdate = false; // 그림자는 세 프레임에 한 번
+  }
   render(dt, simDt, t, intro) {
+    this.adapt(dt);
+    if (!this.quality && (this.tick = (this.tick ?? 0) + 1) % 3 === 0) this.renderer.shadowMap.needsUpdate = true;
     this.moveCamera(dt, t, intro);
     this.syncBuildings(dt);
     this.drawGoblins(simDt);
@@ -505,6 +465,7 @@ export class View {
     this.bitMesh.count = n; this.bitMesh.instanceMatrix.needsUpdate = true; this.bitMesh.instanceColor.needsUpdate = true;
   }
   ambient(dt, t) {
+    this.scenery.update(dt, t, calm);
     for (const f of this.flags) {
       const p = f.geometry.attributes.position, b = f.userData.base;
       for (let i = 0; i < p.count; i++) { const x = b[i * 3]; p.setZ(i, Math.sin(x * 2.2 - t * 5) * 0.2 * x * 0.6); p.setY(i, b[i * 3 + 1] - x * 0.06); }
@@ -528,6 +489,6 @@ export class View {
     for (const b of [...this.barriers.values(), ...this.towers.values()]) this.scene.remove(b.obj);
     this.meshes.clear(); this.barriers.clear(); this.towers.clear(); this.dying = []; this.stuck = []; this.bits = []; this.zaps = []; this.pop = null;
     this.showRange(null); this.showReticle(null); this.showGhost(null);
-    for (const n of this.nature) if (n.gone) { n.m.setMatrixAt(n.k, n.gone); n.gone = null; n.m.instanceMatrix.needsUpdate = true; }
+    this.scenery.restore();
   }
 }
