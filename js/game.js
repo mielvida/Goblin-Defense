@@ -28,6 +28,7 @@ export class Game {
     this.walls = [];
     this.towers = [];
     this.nextId = 1;
+    this.tries = 0;           // 이 공세에서 진 횟수
   }
   emit(type, data = {}) { this.events.push({ type, ...data }); }
 
@@ -35,8 +36,8 @@ export class Game {
   waveDef(n) { return C.waveDef(n); }
   // ── 저장: 공세 사이의 상태만 담는다 ──
   save() {
-    const { gold, wave, kills, endless } = this;
-    return { v: 1, gold, wave, kills, endless, hero: this.hero.up, gate: { level: this.gate.level, hp: this.gate.hp },
+    const { gold, wave, kills, endless, tries } = this;
+    return { v: 1, gold, wave, kills, endless, tries, hero: this.hero.up, gate: { level: this.gate.level, hp: this.gate.hp },
       walls: this.walls.map(({ level, hp, s }) => ({ level, hp, s })), towers: this.towers.map(({ type, up, spent, pos }) => ({ type, up, spent, x: pos.x, z: pos.z })) };
   }
   static load(d) {
@@ -44,7 +45,7 @@ export class Game {
     const g = new Game();
     try {
       const fit = (type, up) => Object.fromEntries(Object.keys(C.UPGRADES[type]).map((k) => [k, Math.max(0, Math.min(C.UPGRADES[type][k].max, up[k] | 0))]));
-      Object.assign(g, { gold: d.gold, wave: d.wave | 0, kills: d.kills | 0, endless: !!d.endless || d.wave >= C.TOTAL_WAVES });
+      Object.assign(g, { gold: d.gold, wave: d.wave | 0, kills: d.kills | 0, tries: d.tries | 0, endless: !!d.endless || d.wave >= C.TOTAL_WAVES });
       g.hero.up = fit('hero', d.hero);
       const max = C.GATES[d.gate.level].hp; Object.assign(g.gate, { level: d.gate.level, max, hp: Math.min(max, d.gate.hp) });
       g.walls = d.walls.map(({ level, hp, s }) => ({ kind: 'wall', level, hp, max: C.WALLS[level].hp, s, pos: { s, ...pathAt(s) } }));
@@ -55,7 +56,7 @@ export class Game {
   // 진 공세를 시작 직전으로 되돌린다. 성문을 고쳐 주고 지원금을 얹어 막다른 길이 되지 않게 한다.
   retry() {
     const g = Game.load(this.checkpoint);
-    if (g) { g.gate.hp = g.gate.max; g.gold += C.retryAid(g.wave + 1); }
+    if (g) { g.gate.hp = g.gate.max; g.gold += C.retryAid(g.wave + 1); g.tries++; }
     return g;
   }
   startWave() {
@@ -71,9 +72,9 @@ export class Game {
     return true;
   }
   spawn(type, s = 0) {
-    const d = C.GOBLINS[type], w = this.wave || 1, T = this.waveDef(w).trait || {}, hp = Math.round(d.hp * C.hpScale(w) * (T.hp || 1));
+    const d = C.GOBLINS[type], w = this.wave || 1, T = this.waveDef(w).trait || {}, hp = Math.round(d.hp * C.hpScale(w) * (T.hp || 1) * Math.max(0.5, C.MERCY ** this.tries));
     const g = { id: this.nextId++, type, def: d, hp, max: hp, s, side: d.boss ? 0 : rand(-1.5, 1.5), speed: d.speed * rand(0.93, 1.07) * (T.speed || 1), armor: (d.armor + (T.armor || 0)) * C.armorScale(w), trait: T,
-      reach: rand(1.1, 2.6) + d.radius * 0.6, state: 'walk', burn: 0, burnDps: 0, melt: 0, slow: 0, slowPct: 0, stun: 0, incoming: 0, phase: rand(0, 6), pos: null, dead: false };
+      reach: rand(1.1, 2.6) + d.radius * 0.6, state: 'walk', burn: 0, burnDps: 0, melt: 0, slow: 0, slowPct: 0, stun: 0, grounded: 0, incoming: 0, phase: rand(0, 6), pos: null, dead: false };
     g.pos = pathAt(g.s, g.side);
     this.goblins.push(g);
     this.emit('spawn', { goblin: g });
@@ -181,9 +182,9 @@ export class Game {
       t: 0, life: kind === 'rock' ? 0.6 + dist / 32 : 0.18 + dist / 78, arc: kind === 'rock' ? 5 + dist * 0.16 : 1 + dist * 0.09 });
     if (goblin) goblin.incoming += damage;
   }
-  hurt(g, damage, { pure = false, burn = 0, burnTime = 3 } = {}) {
+  hurt(g, damage, { pure = false, pen = 0, burn = 0, burnTime = 3 } = {}) {
     if (g.dead) return;
-    const armor = g.armor * Math.max(0, 1 - g.melt / 100), dealt = pure ? damage : Math.max(damage * 0.3, damage - armor);
+    const armor = g.armor * Math.max(0, 1 - g.melt / 100) * (1 - pen), dealt = pure ? damage : Math.max(damage * 0.3, damage - armor);
     g.hp -= dealt;
     if (burn) { g.burn = Math.max(g.burn, burnTime); g.burnDps = Math.max(g.burnDps, burn); }
     this.emit('hit', { goblin: g, blocked: !pure && armor > damage * 0.35 });
@@ -193,7 +194,7 @@ export class Game {
     if (g.dead) return;
     g.dead = true;
     this.kills++;
-    if (gold) gold = Math.round(gold * C.goldScale(this.wave) * (g.trait.gold || 1)) + this.aura(g.pos, 'loot');
+    if (gold) gold = Math.round(gold * C.goldScale(this.wave) * (g.trait.gold || 1) * (1 + this.aura(g.pos, 'loot') / 100));
     this.gold += gold;
     this.emit('die', { goblin: g, gold });
     if (g.def.blast) {
@@ -241,7 +242,7 @@ export class Game {
     targets.forEach((g, i) => {
       const x = center.x + (i ? rand(-2.5, 2.5) : 0), z = center.z + (i ? rand(-2.5, 2.5) : 0);
       this.shoot(HERO_POS, { goblin: g, aim: { x, y: i ? heightAt(x, z) : center.y, z },
-        damage: this.stat(this.hero, 'damage') * (i ? 0.7 : 1), kind: 'hero', burn: this.stat(this.hero, 'fire') });
+        damage: this.stat(this.hero, 'damage') * (i ? 0.7 : 1), kind: 'hero', burn: (this.stat(this.hero, 'damage') * this.stat(this.hero, 'fire')) / 100 });
     });
     this.shots++;
     this.emit('shoot', { kind: 'hero', to: center });
@@ -275,7 +276,7 @@ export class Game {
     } else if (this.phase === 'wave' && !this.queue.length && !this.goblins.length) {
       const bonus = 25 + this.wave * 11;
       this.gold += bonus;
-      this.phase = 'ready';
+      this.phase = 'ready'; this.tries = 0;
       this.emit('cleared', { wave: this.wave, bonus });
       if (this.wave === C.TOTAL_WAVES && !this.endless) { this.phase = 'won'; this.emit('won'); }
     }
@@ -294,7 +295,7 @@ export class Game {
       if (!found.length) continue;
       const might = 1 + this.aura(t.pos, 'damage') / 100, haste = 1 + this.aura(t.pos, 'rate') / 100;
       const has = (key) => (t.up[key] === undefined ? 0 : this.stat(t, key));
-      const damage = has('damage') * might, burn = has('fire') * might;
+      const damage = has('damage') * might, burn = t.type === 'cauldron' ? has('fire') * might : (damage * has('fire')) / 100; // 불화살은 그 탑 피해의 비율
       t.cooldown = 1 / ((has('rate') || 2) * haste);
       if (t.type === 'cauldron') {
         for (const g of found) { g.melt = Math.max(g.melt, has('melt')); g.burn = Math.max(g.burn, has('hold')); g.burnDps = Math.max(g.burnDps, burn * haste); }
@@ -307,7 +308,11 @@ export class Game {
           hits.push(next);
         }
         this.emit('zap', { points: [at, ...hits.map((g) => ({ x: g.pos.x, y: g.pos.y + g.def.size * 1.2, z: g.pos.z }))] });
-        hits.forEach((g, i) => { g.stun = Math.max(g.stun, has('stun') * (g.def.boss ? 0.4 : 1)); this.hurt(g, damage * 0.85 ** i, { pure: true }); });
+        hits.forEach((g, i) => {
+          // 한 번 감전되면 한동안 다시 감전되지 않는다. 아니면 번개탑만으로 모두를 영원히 묶어 둔다
+          if (has('stun') && g.grounded <= 0) { g.stun = Math.max(g.stun, has('stun') * (g.def.boss ? 0.4 : 1)); g.grounded = C.GROUNDED; }
+          this.hurt(g, damage * 0.85 ** i, { pen: 0.5 });
+        });
       } else {
         const kind = { archer: 'tower', ballista: 'bolt', catapult: 'rock', frost: 'ice' }[t.type];
         for (const goblin of found.slice(0, has('multi') || 1)) {
@@ -350,7 +355,7 @@ export class Game {
         g.burn -= dt; g.hp -= g.burnDps * dt;
         if (g.hp <= 0) { this.kill(g, g.def.gold); continue; }
       } else { g.burnDps = 0; g.melt = 0; }
-      g.slow -= dt; g.stun -= dt;
+      g.slow -= dt; g.stun -= dt; g.grounded -= dt;
       if (g.push > 0) { const back = Math.min(g.push, 34 * dt); g.push -= back; g.s = Math.max(0, g.s - back); g.pos = pathAt(g.s, g.side); } // 바위에 밀려나는 중
       if (g.stun > 0) { g.state = 'stun'; continue; }
       const pace = g.slow > 0 ? 1 - g.slowPct / 100 : 1;

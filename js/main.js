@@ -64,7 +64,7 @@ function swap(next) {
   $('result').hidden = true; document.body.classList.remove('ended'); autoLeft = AUTO_WAIT;
 }
 function restart() { swap(new Game()); }
-function retry() { const g = game.retry(); if (!g) return restart(); swap(g); save.store(g.save()); ui.toast(`성문을 고치고 지원금 ${retryAid(g.wave + 1)}을 받았습니다`, 3.4); }
+function retry() { const g = game.retry(); if (!g) return restart(); swap(g); save.store(g.save()); ui.toast(`지원금 ${retryAid(g.wave + 1)}을 받고, 적이 조금 약해졌습니다`, 3.4); }
 function setAuto(a) { auto = a; autoLeft = AUTO_WAIT; $('btnAuto').classList.toggle('on', a); $('btnAuto').setAttribute('aria-pressed', a); }
 // 저장된 판이 있으면 첫 화면에서 이어서 할 수 있다
 function offer(rec) {
@@ -187,7 +187,7 @@ function showEnd() {
   ui.close(); document.body.classList.add('ended');
   $('result').querySelector('h2').textContent = won ? '산을 지켜냈다' : '성문이 무너졌다';
   $('result').querySelector('p').textContent = `공세 ${game.wave}${won ? '까지 모두 막고' : '에서'} 고블린 ${game.kills}마리를 쓰러뜨렸습니다.`
-    + (won ? '' : ` 이 공세부터 다시 도전하면 성문을 고치고 지원금 ${retryAid(game.wave)}을 받습니다.`);
+    + (won ? '' : ` 이 공세부터 다시 도전하면 성문을 고치고 지원금 ${retryAid(game.wave)}을 받습니다. 적도 조금 약해집니다.`);
   $('btnRetry').hidden = won; if (!won) $('btnRetry').textContent = `공세 ${game.wave} 다시 도전`;
   $('btnAgain').classList.toggle('alt', !won); $('btnAgain').textContent = '처음부터';
   $('btnEndless').hidden = !won;

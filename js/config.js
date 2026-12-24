@@ -7,12 +7,12 @@ export const GOBLINS = {
   runner: { name: '날쌘 고블린',  hp: 18,   speed: 6.2, dps: 5,  gold: 4,   armor: 0, size: 1.7, radius: 0.8 },
   shield: { name: '방패 고블린',  hp: 62,   speed: 3.1, dps: 9,  gold: 8,   armor: 5, size: 2.05, radius: 1.0 },
   bomber: { name: '폭탄 고블린',  hp: 36,   speed: 4.0, dps: 0,  gold: 8,   armor: 0, size: 1.9,  radius: 0.9, blast: 90 },
-  ogre:   { name: '오우거',       hp: 420,  speed: 2.5, dps: 32, gold: 40,  armor: 3, size: 3.1,  radius: 1.6, boss: true },
-  king:   { name: '고블린 왕',    hp: 600,  speed: 2.2, dps: 48, gold: 250, armor: 5, size: 3.9,  radius: 2.0, boss: true },
+  ogre:   { name: '오우거',       hp: 300, speed: 2.5, dps: 32, gold: 40,  armor: 3, size: 3.1,  radius: 1.6, boss: true },
+  king:   { name: '고블린 왕',    hp: 500, speed: 2.2, dps: 48, gold: 250, armor: 5, size: 3.9,  radius: 2.0, boss: true },
   wolf:   { name: '늑대 기병',    hp: 55,   speed: 6.4, dps: 9,  gold: 9,   armor: 0, size: 1.75, radius: 1.2 },
   shaman: { name: '주술사',       hp: 60,   speed: 3.4, dps: 4,  gold: 14,  armor: 0, size: 1.95, radius: 0.9, heal: 0.05 },
   iron:   { name: '철갑 고블린',  hp: 95,   speed: 2.9, dps: 14, gold: 14,  armor: 14, size: 2.2, radius: 1.1 },
-  lord:   { name: '산의 군주',    hp: 900,  speed: 2.0, dps: 80, gold: 800, armor: 12, size: 4.7, radius: 2.6, boss: true },
+  lord:   { name: '산의 군주',    hp: 750, speed: 2.0, dps: 80, gold: 800, armor: 12, size: 4.7, radius: 2.6, boss: true },
 };
 
 // 한 묶음 = [종류, 마릿수, 간격(초), 시작 시각(초)]
@@ -40,7 +40,7 @@ const PATTERN = [ // n % 10 순서. c = 규모(1~4), 뒤로 갈수록 커진다
   (c) => ['방패벽', [['shield', 15 + 5 * c, 0.9, 0], ['shaman', 1 + c, 4, 5]]],
   (c) => ['폭탄 돌격대: 방벽을 지키세요', [['bomber', 9 + 4 * c, 1, 0], ['wolf', 5 + 2 * c, 1, 5], ['grunt', 12 + 3 * c, 0.7, 3]]],
   (c) => ['오우거 무리', [['ogre', 2 + 2 * c, 4, 0], ['grunt', 16 + 4 * c, 0.7, 3], ['shaman', c, 5, 6]]],
-  (c) => ['철갑 고블린: 번개와 갑옷 녹이기가 잘 듣습니다', [['iron', 6 + 4 * c, 1.4, 0], ['runner', 12 + 3 * c, 0.5, 8]]],
+  (c) => ['철갑 고블린: 쇠뇌와 갑옷 녹이기가 잘 듣습니다', [['iron', 6 + 4 * c, 1.4, 0], ['runner', 12 + 3 * c, 0.5, 8]]],
   (c) => ['주술사가 동료를 치료합니다. 먼저 노리세요', [['shaman', 3 + 2 * c, 2.4, 1], ['shield', 10 + 3 * c, 1, 0], ['wolf', 5 + 2 * c, 1, 10]]],
   (c) => ['쉬지 않고 몰려옵니다', [['runner', 18 + 5 * c, 0.4, 0], ['wolf', 8 + 3 * c, 0.8, 4], ['bomber', 6 + 2 * c, 1.4, 6]]],
   (c) => ['모든 부대가 함께 올라옵니다', [['iron', 5 + 2 * c, 1.4, 0], ['ogre', 1 + c, 6, 4], ['shield', 8 + 2 * c, 1, 3], ['shaman', 2 + c, 3, 8], ['grunt', 10 + 4 * c, 0.6, 10]]],
@@ -70,8 +70,10 @@ export function waveDef(n) {
   return def;
 }
 const past = (wave) => Math.max(0, wave - 10), early = (wave) => Math.min(wave, 10) - 1;
-export const hpScale = (wave) => (1 + 0.31 * early(wave) + 0.03 * early(wave) ** 2) * 1.058 ** past(wave);
-export const armorScale = (wave) => 1.035 ** past(wave);
+export const hpScale = (wave) => (1 + 0.31 * early(wave) + 0.03 * early(wave) ** 2) * (1 + past(wave) / 12) ** 2 * 1.006 ** past(wave); // 수입이 느는 속도에 맞춰 꾸준히 오른다. 일정 비율로 불리면 중반은 쉽고 끝에서 벽이 된다
+export const GROUNDED = 4; // 감전된 뒤 다시 감전되기까지 걸리는 시간(초)
+export const MERCY = 0.88; // 같은 공세에서 질 때마다 적 체력에 곱한다
+export const armorScale = (wave) => (1 + past(wave) / 12) ** 1.4;
 export const dpsScale = (wave) => 1 + 0.03 * past(wave);
 export const retryAid = (wave) => 50 + 30 * wave;
 export const goldScale = (wave) => 1 + 0.03 * past(wave);
@@ -80,28 +82,28 @@ export const goldScale = (wave) => 1 + 0.03 * past(wave);
 const up = (name, max, base, growth, value, unit, suffix = '') => ({ name, max, value, unit, suffix, cost: (l) => Math.round((base * growth ** l) / 5) * 5 });
 export const UPGRADES = {
   hero: {
-    damage: up('화살 위력', 20, 50, 1.5, (l) => 12 * 1.27 ** l, '피해'),
+    damage: up('화살 위력', 20, 50, 1.5, (l) => 12 * 1.3 ** l, '피해'),
     rate: up('연사 속도', 7, 55, 1.5, (l) => 2.4 * (1 + 0.2 * l), '초당'),
     multi: up('다발 사격', 3, 120, 1.8, (l) => 1 + l, '화살'),
-    fire: up('불화살', 3, 90, 1.7, (l) => 5 * l, '화상'),
+    fire: up('불화살', 3, 90, 1.7, (l) => 20 * l, '화상', '%'),
   },
   archer: {
-    damage: up('화살 위력', 20, 45, 1.5, (l) => 13 * 1.32 ** l, '피해'),
+    damage: up('화살 위력', 20, 45, 1.5, (l) => 15 * 1.32 ** l, '피해'),
     rate: up('연사 속도', 7, 45, 1.5, (l) => 1.2 * (1 + 0.22 * l), '초당'),
     multi: up('다발 사격', 4, 100, 1.9, (l) => 1 + l, '화살'),
-    fire: up('불화살', 3, 55, 1.6, (l) => 4 * l, '화상'),
+    fire: up('불화살', 3, 55, 1.6, (l) => 15 * l, '화상', '%'),
   },
   ballista: {
-    damage: up('화살 위력', 20, 70, 1.5, (l) => 52 * 1.32 ** l, '피해'),
+    damage: up('화살 위력', 20, 70, 1.5, (l) => 48 * 1.32 ** l, '피해'),
     rate: up('연사 속도', 7, 70, 1.5, (l) => 0.42 * (1 + 0.2 * l), '초당'),
     pierce: up('관통', 2, 90, 1.8, (l) => 3 + 2 * l, '적'),
-    fire: up('불화살', 3, 80, 1.6, (l) => 9 * l, '화상'),
+    fire: up('불화살', 3, 80, 1.6, (l) => 10 * l, '화상', '%'),
   },
   catapult: {
-    damage: up('바위 무게', 20, 75, 1.5, (l) => 38 * 1.33 ** l, '피해'),
+    damage: up('바위 무게', 20, 75, 1.5, (l) => 32 * 1.32 ** l, '피해'),
     rate: up('장전 속도', 7, 75, 1.5, (l) => 0.3 * (1 + 0.2 * l), '초당'),
     splash: up('파편', 3, 80, 1.6, (l) => 3.4 + 0.8 * l, '범위'),
-    fire: up('불덩이', 3, 85, 1.6, (l) => 7 * l, '화상'),
+    fire: up('불덩이', 3, 85, 1.6, (l) => 10 * l, '화상', '%'),
   },
   frost: {
     damage: up('얼음 촉', 20, 45, 1.5, (l) => 8 * 1.4 ** l, '피해'),
@@ -122,10 +124,10 @@ export const UPGRADES = {
     stun: up('감전', 3, 90, 1.6, (l) => +(0.3 * l).toFixed(1), '기절', '초'),
   },
   banner: {
-    damage: up('용맹', 7, 65, 1.5, (l) => 30 + 14 * l, '피해 +', '%'),
-    rate: up('북소리', 6, 65, 1.5, (l) => 22 + 10 * l, '연사 +', '%'),
+    damage: up('용맹', 7, 65, 1.5, (l) => 25 + 9 * l, '피해 +', '%'),
+    rate: up('북소리', 6, 65, 1.5, (l) => 20 + 6 * l, '연사 +', '%'),
     range: up('높은 깃발', 3, 60, 1.6, (l) => 10 + 1.5 * l, '범위'),
-    loot: up('전리품', 3, 75, 1.7, (l) => l, '처치당 +'),
+    loot: up('전리품', 3, 75, 1.7, (l) => 15 * l, '금화 +', '%'),
   },
 };
 export const TOWERS = {
@@ -135,7 +137,7 @@ export const TOWERS = {
   ballista: { name: '쇠뇌탑',    cost: 110, range: 21, desc: '갑옷을 뚫고 여럿을 꿰뚫습니다' },
   banner:   { name: '군기탑',    cost: 110, desc: '공격하지 않고, 범위 안의 탑을 강하게 합니다' },
   catapult: { name: '투석탑',    cost: 130, range: 23, desc: '바위로 무리를 한꺼번에 때립니다' },
-  storm:    { name: '번개탑',    cost: 160, range: 16, desc: '번개가 적 사이를 옮겨 다니며 갑옷을 무시합니다' },
+  storm:    { name: '번개탑',    cost: 160, range: 16, desc: '번개가 적 사이를 옮겨 다니며 갑옷을 절반 뚫습니다' },
 };
 export const baseRange = (type) => TOWERS[type].range ?? UPGRADES[type].range.value(0);
 // 강화 횟수가 이만큼 쌓이면 탑의 모습이 바뀐다
@@ -163,4 +165,4 @@ export const SELL_RATE = 0.6;
 export const ROLL = { cooldown: 30, length: 130, radius: 3.1, from: 16, to: 44, share: 0.3, bossShare: 0.1, push: 14, bossPush: 5, stun: 0.7 };
 
 // 건설 규칙: 탑은 길과 다른 탑에서 떨어진 산비탈 어디든, 방벽은 길 위 어디든
-export const BUILD = { pathGap: 3.9, towerGap: 4.3, wallGap: 14, wallFrom: 45, wallToGate: 9, maxWalls: 6, costGrowth: 0.12 };
+export const BUILD = { pathGap: 3.9, towerGap: 4.3, wallGap: 14, wallFrom: 45, wallToGate: 9, maxWalls: 6, costGrowth: 0.14 };
